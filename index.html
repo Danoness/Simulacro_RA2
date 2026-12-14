@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulacro RA2</title>
+<meta name="claude:search" content="Simulador de un examen práctico de almacenamiento en Linux: RAID 5 con mdadm, copias diferenciales con tar, medio cifrado LUKS e imagen en caliente con instantáneas LVM y fsarchiver. Incluye un escritorio con VirtualBox y una terminal Ubuntu simulada donde se hace el examen desde cero, con corrección automática y nota sobre 10, el enunciado completo y un solucionario.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--ink:light-dark(#0b0c0d,#e9edf0);--panel:light-dark(#fff,#20252a);--soft:light-dark(#eef1f3,#1b1f23);--line:light-dark(#aeb7bf,#363d44);--mute:light-dark(#4c565f,#9aa5ae);--red:#e8251a;--ok:light-dark(#0b0c0d,#fff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:clamp(26px,3vw,36px);margin-bottom:18px}h3{font-size:20px;margin:26px 0 10px}
+code,pre,kbd{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+code{background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:#0c0e10;color:#dfe5ea;padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;color:inherit}
+a{color:inherit}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.band{padding:clamp(22px,3.5vw,48px) max(4vw,16px)}
+.wrap{max-width:1400px;margin:0 auto}
+header.band{padding-bottom:14px}
+.top{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between}
+.top p{margin:8px 0 0;color:var(--mute);max-width:62ch}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{text-decoration:none;padding:10px 16px;border:1px solid var(--ink);border-radius:999px;font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+nav a:hover{background:var(--ink);color:var(--bg)}
+/* lab */
+.lab{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px}
+@media(max-width:1020px){.lab{grid-template-columns:minmax(0,1fr)}}
+#desk{position:relative;height:clamp(560px,80vh,860px);border-radius:12px;overflow:hidden;background:#1d2329;background-image:linear-gradient(160deg,#2a323a 0%,#14181c 70%);box-shadow:0 1px 0 #000 inset;user-select:none}
+#desk:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:32px 32px;pointer-events:none}
+.icons{position:absolute;left:12px;top:12px;display:grid;gap:8px;z-index:1}
+.ico{width:92px;padding:8px 4px;border:0;border-radius:8px;background:none;color:#fff;font-size:13px;text-align:center;display:grid;justify-items:center;gap:5px}
+.ico:hover,.ico:focus-visible{background:#ffffff1c}
+.ico svg{width:44px;height:44px}
+.win{position:absolute;display:flex;flex-direction:column;background:var(--panel);color:var(--ink);border-radius:9px;box-shadow:0 18px 50px #0009,0 0 0 1px #0006;overflow:hidden;min-width:280px;min-height:160px;resize:both}
+.win[hidden]{display:none}
+.win.max{left:0!important;top:0!important;width:100%!important;height:calc(100% - 46px)!important;border-radius:0;resize:none}
+@media(max-width:700px){.win{left:0!important;top:0!important;width:100%!important;height:calc(100% - 46px)!important;border-radius:0;resize:none}}
+.bar{display:flex;align-items:center;gap:8px;background:#0b0c0d;color:#fff;padding:0 6px 0 12px;height:38px;flex:none;cursor:grab;font-size:14px;font-weight:600}
+.bar span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar button{width:30px;height:28px;border:0;border-radius:6px;background:#ffffff14;color:#fff;font-size:15px;line-height:1}
+.bar button:hover{background:#ffffff30}.bar .x:hover{background:var(--red)}
+.body{flex:1;overflow:auto;position:relative}
+#taskbar{position:absolute;left:0;right:0;bottom:0;height:46px;background:#0b0c0dee;display:flex;align-items:center;gap:6px;padding:0 8px;z-index:9999;color:#fff;font-size:13px}
+#taskbar .tasks{flex:1;display:flex;gap:6px;overflow-x:auto}
+#taskbar .tasks button{border:0;border-radius:6px;background:#ffffff14;color:#fff;padding:6px 12px;white-space:nowrap;min-height:34px}
+#taskbar .tasks button.on{background:#ffffff33}
+#clock{font-family:"JetBrains Mono",monospace;padding:0 6px;white-space:nowrap}
+#clock.late{color:#ff8a80}
+/* terminal */
+.term{background:#0c0e10;color:#d7dde2;font:14px/1.45 "JetBrains Mono",ui-monospace,monospace;height:100%;display:flex;flex-direction:column;cursor:text;user-select:text}
+#tscroll{flex:1;overflow:auto;padding:10px 12px}
+#tout{white-space:pre;width:max-content;min-width:100%}#tout .cmd{white-space:pre-wrap;word-break:break-all}
+#tout .pp{color:#ff6b5e;font-weight:600}#tout .er{color:#ff9d93}#tout .dim{color:#7f8b95}#tout .hi{color:#fff;font-weight:600}
+.tline{display:flex;gap:0;align-items:baseline}
+#tpr{color:#ff6b5e;font-weight:600;white-space:pre}
+#tin{flex:1;background:none;border:0;outline:0;color:#fff;font:inherit;padding:0;min-width:40px;font-size:14px}
+#tin:disabled{opacity:.4}
+/* vbox */
+.vb{display:flex;flex-direction:column;height:100%;font-size:14px}
+.tool{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-bottom:1px solid var(--line);background:var(--soft)}
+.tool button,.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 12px;min-height:36px;font-weight:500}
+.tool button:hover,.btn:hover{border-color:var(--ink)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:disabled,.tool button:disabled{opacity:.45;cursor:not-allowed}
+.vbm{flex:1;display:grid;grid-template-columns:190px minmax(0,1fr);min-height:0}
+@media(max-width:560px){.vbm{grid-template-columns:minmax(0,1fr)}.vml{border-right:0!important;border-bottom:1px solid var(--line)}}
+.vml{list-style:none;margin:0;padding:6px;border-right:1px solid var(--line);overflow:auto}
+.vml button{width:100%;text-align:left;border:0;background:none;padding:8px;border-radius:6px;display:grid;line-height:1.25}
+.vml button.sel{background:var(--ink);color:var(--bg)}
+.vml small{opacity:.7;font-size:12px}
+.vbd{padding:14px;overflow:auto}
+.vbd h4{margin:0 0 10px;font:600 18px "Inter Tight",sans-serif}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 14px}
+.kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
+.dlg{border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--soft);display:grid;gap:10px;max-width:560px}
+.dlg label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.dlg input,.dlg select{font-size:16px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);min-height:40px}
+.dlg .chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.prog{height:10px;background:var(--line);border-radius:5px;overflow:hidden}.prog i{display:block;height:100%;background:var(--red);width:0;transition:width 1.8s linear}
+table.st{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:10px}
+table.st td,table.st th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}
+.note{font-size:13px;color:var(--mute)}
+.warn{border-left:3px solid var(--red);padding:6px 10px;background:var(--soft);font-size:13px}
+.snl{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:4px}
+.snl label{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+/* docs inside windows */
+.doc{padding:16px 18px;font-size:15px}
+.doc h3:first-child{margin-top:0}
+.doc textarea,.doc input{width:100%;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.doc textarea{min-height:84px;resize:vertical}
+.q{border-top:1px solid var(--line);padding:12px 0}
+.q p{margin:0 0 8px}
+.q .row{align-items:center;margin-top:8px}
+.q select{padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--panel);min-height:36px}
+.model{background:var(--soft);border-radius:6px;padding:10px 12px;margin-top:8px;font-size:14px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.g3 label{font-size:13px;color:var(--mute);display:grid;gap:3px}
+/* eval */
+aside{background:var(--panel);border-radius:12px;padding:16px;align-self:start;display:grid;gap:12px}
+.score{display:flex;align-items:baseline;gap:8px}
+.score b{font:700 56px/1 "Inter Tight",sans-serif}
+.score span{font-size:20px;color:var(--mute)}
+.parts{display:grid;gap:4px}
+.pt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:13px}
+.pt .bar2{grid-column:1/-1;height:6px;background:var(--soft);border-radius:3px;overflow:hidden}.pt .bar2 i{display:block;height:100%;background:var(--red)}
+.cl{list-style:none;margin:0;padding:0;display:grid;gap:2px;max-height:380px;overflow:auto;font-size:13px}
+.cl li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:6px;padding:4px 0;border-bottom:1px solid var(--soft)}
+.cl li.h{font-weight:600;grid-template-columns:1fr;border:0;padding-top:10px}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);margin-top:3px}
+.dot.f{background:var(--ink);border-color:var(--ink)}.dot.p{background:linear-gradient(90deg,var(--ink) 50%,transparent 50%);border-color:var(--ink)}
+.cl em{font-style:normal;color:var(--mute)}
+.warns{font-size:13px;display:grid;gap:4px}
+/* text sections */
+.paper{background:var(--panel)}
+.cols{max-width:900px}
+.cols table{border-collapse:collapse;width:100%;margin:10px 0 16px}
+.cols td,.cols th{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+.cols li{margin:4px 0}
+.red{color:var(--red);font-weight:600}
+details{border-top:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer;font:600 20px "Inter Tight",sans-serif;min-height:44px;display:flex;align-items:center}
+.cp{float:right;font-size:13px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);margin:0 0 6px 6px}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px;font-size:14px}
+.how div{border-top:3px solid var(--ink);padding-top:8px}
+.how b{display:block}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap top">
+  <div>
+   <h1>Simulacro RA2 · almacenamiento</h1>
+   <p>Haz la prueba práctica desde cero en un escritorio simulado: importa la máquina en VirtualBox, añade los discos y resuelve RAID, copias, LUKS y LVM en la terminal. La corrección se actualiza con cada comando.</p>
+  </div>
+  <nav><a href="#practica">Práctica</a><a href="#enunciado">Enunciado</a><a href="#solucion">Solucionario</a></nav>
+ </div>
+</header>
+
+<section class="band" id="practica" style="padding-top:0">
+ <div class="wrap lab">
+  <div id="desk">
+   <div class="icons">
+    <button class="ico" data-open="vbox" id="ico-vbox"><svg viewBox="0 0 48 48"><rect x="6" y="8" width="36" height="32" rx="6" fill="#e8251a"/><path d="M15 17l9 15 9-15" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>VirtualBox</button>
+    <button class="ico" data-open="term" id="ico-term"><svg viewBox="0 0 48 48"><rect x="5" y="9" width="38" height="30" rx="4" fill="#0c0e10" stroke="#8a96a0" stroke-width="2"/><path d="M12 19l6 5-6 5M21 30h10" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg>Consola VM</button>
+    <button class="ico" data-open="enun" id="ico-enun"><svg viewBox="0 0 48 48"><path d="M12 5h18l8 8v30H12z" fill="#fff"/><path d="M30 5v8h8" fill="#d5dbe0"/><path d="M17 22h16M17 28h16M17 34h10" stroke="#0b0c0d" stroke-width="2.5"/><rect x="9" y="11" width="14" height="7" rx="1.5" fill="#e8251a"/></svg>Enunciado.pdf</button>
+    <button class="ico" data-open="resp" id="ico-resp"><svg viewBox="0 0 48 48"><path d="M12 5h18l8 8v30H12z" fill="#fff"/><path d="M30 5v8h8" fill="#d5dbe0"/><path d="M17 22h16M17 28h16M17 34h12" stroke="#0b0c0d" stroke-width="2.5"/><path d="M29 40l10-14 3 2-10 14-4 1z" fill="#e8251a"/></svg>Respuestas.odt</button>
+   </div>
+
+   <div class="win" data-id="vbox" style="left:9%;top:4%;width:min(760px,88%);height:72%" hidden>
+    <div class="bar"><span>Oracle VirtualBox Administrador</span><button class="mx" aria-label="Maximizar">□</button><button class="x" aria-label="Cerrar">×</button></div>
+    <div class="body" id="vbbody"></div>
+   </div>
+
+   <div class="win" data-id="term" style="left:14%;top:8%;width:min(820px,84%);height:74%" hidden>
+    <div class="bar"><span id="termtitle">Consola de la VM</span><button class="mx" aria-label="Maximizar">□</button><button class="x" aria-label="Cerrar">×</button></div>
+    <div class="body"><div class="term" id="term"><div id="tscroll"><div id="tout"></div><div class="tline"><span id="tpr"></span><input id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Línea de comandos"></div></div></div></div>
+   </div>
+
+   <div class="win" data-id="enun" style="left:30%;top:6%;width:min(620px,68%);height:76%" hidden>
+    <div class="bar"><span>Enunciado.pdf — Prueba práctica RA2</span><button class="mx" aria-label="Maximizar">□</button><button class="x" aria-label="Cerrar">×</button></div>
+    <div class="body"><div class="doc cols" id="enunwin"></div></div>
+   </div>
+
+   <div class="win" data-id="resp" style="left:24%;top:10%;width:min(640px,70%);height:74%" hidden>
+    <div class="bar"><span>Respuestas.odt — documento de respuestas</span><button class="mx" aria-label="Maximizar">□</button><button class="x" aria-label="Cerrar">×</button></div>
+    <div class="body"><div class="doc" id="respdoc">
+     <h3>Parte 1 · apartado 5</h3>
+     <div class="g3">
+      <label>RAID 5 útil (GB)<input id="a-r5" inputmode="decimal"></label>
+      <label>RAID 10 útil (GB)<input id="a-r10" inputmode="decimal"></label>
+      <label>Fallos tolerados (mín.)<input id="a-tol" inputmode="numeric"></label>
+     </div>
+     <div class="q"><p><b>Parte 2.</b> ¿Por qué <code>diferencial2</code> contiene también los cambios del primer día?</p><textarea id="a-dif"></textarea><div class="row"><button class="btn" data-model="m-dif">Ver respuesta modelo</button></div><div class="model" id="m-dif" hidden>Porque una copia diferencial guarda todo lo que ha cambiado desde la <b>última copia completa</b> (usa la instantánea de la completa, <code>sim.snar</code> sin modificar), no desde la diferencial anterior. Por eso crece cada día.</div></div>
+     <div class="q"><p><b>Parte 3.</b> ¿Por qué no está <code>despues.txt</code> en la restauración?</p><textarea id="a-desp"></textarea><div class="row"><button class="btn" data-model="m-desp">Ver respuesta modelo</button></div><div class="model" id="m-desp" hidden>La instantánea LVM congela el volumen en el instante en que se crea (copy-on-write). <code>despues.txt</code> se escribió después en el volumen original, así que no está en la instantánea ni en la imagen sacada de ella.</div></div>
+     <h3>Parte 4 · Preguntas (te autocorriges)</h3>
+     <div id="p4"></div>
+    </div></div>
+   </div>
+
+   <div id="taskbar"><div class="tasks" id="tasks"></div><span id="clock">110:00</span></div>
+  </div>
+
+  <aside>
+   <div>
+    <div class="score"><b id="nota">0</b><span>/ 10</span></div>
+    <div class="note" id="tiempo">Tiempo: 110 min</div>
+   </div>
+   <div class="parts" id="parts"></div>
+   <ul class="cl" id="checks"></ul>
+   <div class="warns" id="warns"></div>
+   <div class="row"><button class="btn pri" id="entregar">Entregar</button><button class="btn" id="reset">Reiniciar intento</button></div>
+   <div class="warn" id="resetq" hidden>¿Borrar la máquina, las respuestas y la nota y empezar de cero? <div class="row" style="margin-top:6px"><button class="btn pri" id="resety">Sí, empezar de cero</button><button class="btn" id="resetn">Cancelar</button></div></div>
+  </aside>
+ </div>
+ <div class="wrap how">
+  <div><b>Empieza en VirtualBox</b>Archivo → Importar servicio virtualizado → SI-Limpia.ova, como en la Parte 0.</div>
+  <div><b>La terminal es la de la VM</b>Funcionan <code>lsblk</code>, <code>mdadm</code>, <code>tar</code>, <code>cryptsetup</code>, LVM, <code>fsarchiver</code>, tuberías, <code>sudo</code> y bucles <code>for</code>. Escribe <code>help</code>.</div>
+  <div><b>Los errores son reales</b><code>sudo echo &gt; /root/x</code> falla, desmontar desde dentro da «target is busy» y formatear sin <code>lsblk</code> se apunta.</div>
+  <div><b>Se guarda solo</b>El progreso queda en este navegador. Usa las instantáneas de VirtualBox para volver atrás.</div>
+ </div>
+</section>
+
+<section class="band paper" id="enunciado">
+ <div class="wrap cols" id="enuntext">
+  <h2>Prueba práctica RA2</h2>
+  <p><span class="red">RA2.</span> Gestiona dispositivos de almacenamiento describiendo los procedimientos efectuados y aplicando técnicas para asegurar la integridad de la información.</p>
+  <h3>Instrucciones</h3>
+  <ul>
+   <li>Duración: <span class="red">110 minutos</span>.</li>
+   <li>Trabajas sobre la máquina <span class="red">SI-Limpia.ova</span>, sin nada preparado: en la <span class="red">Parte 0</span> la importas y le añades los discos. No uses la máquina de las prácticas.</li>
+   <li>Al final, sube a Aules el <span class="red">documento de respuestas</span>.</li>
+   <li>Antes de cada comando que <span class="red">borre o formatee</span> un disco, comprueba su nombre con <code>lsblk</code>. Un error en el disco del sistema no se puede deshacer durante la prueba.</li>
+  </ul>
+  <table><tr><th>Parte</th><th>Contenido</th><th>Puntos</th></tr><tr><td>0</td><td>Preparación del entorno</td><td>—</td></tr><tr><td>1</td><td>RAID</td><td>2</td></tr><tr><td>2</td><td>Copias de seguridad y medio cifrado</td><td>3</td></tr><tr><td>3</td><td>Imagen en caliente con LVM y restauración</td><td>3</td></tr><tr><td>4</td><td>Preguntas</td><td>2</td></tr><tr><td></td><td class="red">Total</td><td class="red">10</td></tr></table>
+
+  <h3>Parte 0 · Preparación del entorno</h3>
+  <ol>
+   <li>En VirtualBox: <b>Archivo → Importar servicio virtualizado</b> → <code>SI-Limpia.ova</code>:
+    <ul><li>Nombre: <span class="red">Simulacro-RA2-</span> (seguido de tu nombre)</li><li><i>Política de direcciones MAC</i>: <span class="red">Generar nuevas direcciones MAC para todos los adaptadores de red</span></li></ul></li>
+   <li>Abre la máquina y toma una instantánea <span class="red">Inicio simulacro</span> (<i>Instantáneas → Tomar</i>). Si destrozas la máquina durante la prueba podrás devolverla a este estado. Se toma <span class="red">antes</span> de añadir los discos.</li>
+   <li>Añade estos discos nuevos, VDI y dinámicos, <span class="red">en este orden</span> (<i>Configuración → Almacenamiento → Controlador SATA → Añadir disco duro → Crear</i>):
+    <table><tr><th>Disco</th><th>Tamaño</th><th>Para qué</th><th>Nombre esperado</th></tr>
+     <tr><td><code>d1.vdi</code> a <code>d4.vdi</code></td><td>4 × 1 GB</td><td>RAID y medio cifrado (Partes 1 y 2)</td><td><code>sdb</code>, <code>sdc</code>, <code>sdd</code>, <code>sde</code></td></tr>
+     <tr><td><code>lvm_extra.vdi</code></td><td>5 GB</td><td>Espacio para la instantánea LVM (Parte 3)</td><td><code>sdf</code></td></tr>
+     <tr><td><code>imagenes.vdi</code></td><td>20 GB</td><td>Destino de la imagen (Parte 3)</td><td><code>sdg</code></td></tr>
+     <tr><td><code>restaura.vdi</code></td><td>20 GB</td><td>Destino de la restauración (Parte 3)</td><td><code>sdh</code></td></tr></table></li>
+   <li>Arranca la máquina, inicia sesión y comprueba los discos y el LVM:
+<pre><code>lsblk -d -o NAME,SIZE
+sudo vgs</code></pre>
+    Si los nombres no coinciden con la tabla, <span class="red">usa los tuyos</span> en toda la prueba.</li>
+   <li>Crea los datos de la empresa (cópialos con cuidado):
+<pre><code>sudo mkdir -p /datos/taller/{clientes,ordenes,inventario} /backup /restaurado
+sudo chown -R $USER: /datos /backup /restaurado
+for i in $(seq -w 1 12); do echo "Cliente $i" > /datos/taller/clientes/cliente_$i.txt; done
+for i in $(seq 1 80); do echo "Orden $i" > /datos/taller/ordenes/orden_$i.txt; done
+for i in $(seq -w 1 30); do echo "Articulo $i;stock $i" > /datos/taller/inventario/articulo_$i.txt; done</code></pre></li>
+  </ol>
+
+  <h3>Parte 1 · RAID (2 puntos)</h3>
+  <p>Usa <code>sdb</code>, <code>sdc</code> y <code>sdd</code>. El disco <code>sde</code> es para la Parte 2: <span class="red">no lo toques</span> en esta parte. Debes hacer capturas de los apartados 1, 2, 3 y 4, mostrando los comandos utilizados y el resultado/salida del terminal.</p>
+  <ol>
+   <li><b>(0,5)</b> Crea un <span class="red">RAID 5</span> llamado <code>/dev/md0</code> con <code>sdb</code>, <code>sdc</code> y <code>sdd</code>, formatéalo en ext4 y móntalo en <code>/mnt/raid</code>.</li>
+   <li><b>(0,25)</b> Crea el fichero <code>/mnt/raid/control.txt</code> con tu nombre y guarda su hash SHA-256 en <code>~/control.sha256</code>.</li>
+   <li><b>(0,5)</b> Simula el <span class="red">fallo</span> de <code>sdc</code> y retíralo del conjunto. Como no hay disco nuevo, <span class="red">vuelve a añadir el mismo</span> <code>sdc</code> después de borrar su información de RAID anterior.</li>
+   <li><b>(0,5)</b> Cuando termine la reconstrucción, demuestra que el conjunto está sano y que el fichero no ha cambiado.</li>
+   <li><b>(0,25)</b> Responde: ¿qué capacidad útil tiene tu RAID 5? ¿Qué capacidad tendría un <span class="red">RAID 10</span> con cuatro discos de 1 GB, y cuántos fallos toleraría como mínimo?</li>
+  </ol>
+
+  <h3>Parte 2 · Copias de seguridad y medio cifrado (3 puntos)</h3>
+  <p>En <code>/datos/taller</code> están los datos de un taller mecánico (Parte 0). Las copias se guardan en <code>/backup</code>. Esta vez la empresa quiere <span class="red">copias diferenciales</span>. Debes hacer capturas de los apartados 1, 4, 5, 6, 7 y 8.</p>
+  <ol>
+   <li><b>(0,5)</b> Haz una <span class="red">copia completa</span> de <code>/datos/taller</code> en <code>/backup/completa.tar.gz</code> que sirva de base para las copias diferenciales (fichero de instantánea <code>/backup/sim.snar</code>).</li>
+   <li><b>(0,25)</b> Simula el primer día y haz la copia diferencial <code>/backup/diferencial1.tar.gz</code>:
+<pre><code>echo "Orden 81" > /datos/taller/ordenes/orden_81.txt
+echo "Cliente 13" > /datos/taller/clientes/cliente_13.txt
+echo "Articulo 05;stock 0" > /datos/taller/inventario/articulo_05.txt</code></pre></li>
+   <li><b>(0,5)</b> Simula el segundo día y haz la copia diferencial <code>/backup/diferencial2.tar.gz</code>:
+<pre><code>echo "Orden 82" > /datos/taller/ordenes/orden_82.txt
+echo "Cliente 03 - telefono nuevo" > /datos/taller/clientes/cliente_03.txt
+rm /datos/taller/inventario/articulo_12.txt</code></pre>
+    Muestra el contenido de las dos diferenciales. ¿Por qué <code>diferencial2</code> contiene también los cambios del primer día?</li>
+   <li><b>(0,25)</b> Se borró por error <code>inventario/articulo_12.txt</code>. <span class="red">Recupera solo ese fichero</span> en <code>/restaurado</code>.</li>
+   <li><b>(0,5)</b> Restaura en <code>/restaurado/completo</code> el estado <span class="red">al final del segundo día</span> usando <span class="red">solo dos copias</span>, y demuestra que es idéntico a <code>/datos/taller</code>.</li>
+   <li><b>(0,25)</b> Calcula el hash SHA-256 de las tres copias y guárdalos en <code>/backup/copias.sha256</code>.</li>
+   <li><b>(0,5)</b> Convierte <code>sde</code> en un <span class="red">medio cifrado con LUKS</span> con la frase <code>Simulacro-RA2-2026!</code>, ábrelo, dale formato ext4, móntalo en <code>/mnt/usb</code>, copia en él las tres copias y <code>copias.sha256</code>, y <span class="red">verifica la integridad</span> en el medio.</li>
+   <li><b>(0,25)</b> Desmonta y <span class="red">cierra</span> el medio cifrado correctamente.</li>
+  </ol>
+
+  <h3>Parte 3 · Imagen en caliente con instantánea LVM y restauración (3 puntos)</h3>
+  <p>La empresa no puede apagar el equipo para hacer la imagen. Se hace <span class="red">en caliente</span>, con el sistema funcionando. Debes hacer capturas de los apartados 1, 2, 3 y 4.</p>
+  <ol>
+   <li><b>(0,5)</b> Prepara el espacio:
+    <ul><li>Añade <code>sdf</code> al grupo de volúmenes del sistema para que haya espacio libre para una instantánea.</li><li>Formatea <code>sdg</code> en ext4 con la etiqueta <code>imagenes</code> y móntalo en <code>/mnt/imagenes</code>.</li><li>Crea el fichero de control <code>/root/control_imagen.txt</code> con tu nombre y la fecha y hora actuales.</li></ul></li>
+   <li><b>(1)</b> Crea una <span class="red">instantánea LVM</span> de 4 GB del volumen del sistema llamada <code>snap_sim</code>. Con la instantánea ya creada, crea <code>/root/despues.txt</code>. Guarda con <span class="red">fsarchiver</span> una imagen de la instantánea en <code>/mnt/imagenes/simulacro.fsa</code> y su hash en <code>/mnt/imagenes/simulacro.fsa.sha256</code>. Después <span class="red">elimina</span> la instantánea y <span class="red">saca</span> <code>sdf</code> del grupo.</li>
+   <li><b>(1)</b> Verifica la imagen y restáurala en un volumen lógico <code>lv_sim</code> que ocupe todo el disco <code>sdh</code>, en un grupo nuevo llamado <code>vgsim</code>. Móntalo en <code>/mnt/restaurado</code>.</li>
+   <li><b>(0,5)</b> Demuestra que la restauración es correcta: el fichero de control está, <code>despues.txt</code> <span class="red">no</span> está, y <code>/datos/taller</code> restaurado es idéntico al actual. Explica por qué no está <code>despues.txt</code>. Al terminar, desmonta y desactiva el grupo <code>vgsim</code>.</li>
+  </ol>
+
+  <h3>Parte 4 · Preguntas (2 puntos)</h3>
+  <ol id="p4list">
+   <li><b>(0,5)</b> Un taller hace una copia cada noche a las <span class="red">23:00</span>. El jueves a las <span class="red">18:00</span> se avería el servidor. ¿Cuántas horas de trabajo como máximo se pierden? Si solo puede perder <span class="red">2 horas</span>, ¿qué cambiarías?</li>
+   <li><b>(0,5)</b> La copia completa se hace el <span class="red">domingo</span> y el servidor falla el <span class="red">jueves</span> por la tarde. ¿Qué copias necesitas para restaurar con copias <span class="red">incrementales</span> diarias? ¿Y con <span class="red">diferenciales</span>? Ventaja e inconveniente de cada opción.</li>
+   <li><b>(0,5)</b> Compara una <span class="red">instantánea LVM</span>, una <span class="red">instantánea de VirtualBox</span> y una <span class="red">imagen de Clonezilla</span>: ¿cuál es una copia de seguridad independiente y por qué?</li>
+   <li><b>(0,5)</b> El taller quiere guardar la copia externa de la regla 3-2-1 en la <span class="red">nube</span>. Indica <span class="red">dos riesgos</span> y una medida para cada uno.</li>
+  </ol>
+ </div>
+</section>
+
+<section class="band" id="solucion">
+ <div class="wrap cols">
+  <h2>Solucionario</h2>
+  <p class="note">Ábrelo solo al terminar cada parte. Si tu grupo de volúmenes no se llama <code>ubuntu-vg</code>/<code>ubuntu-lv</code>, usa los nombres que veas con <code>sudo vgs</code> y <code>sudo lvs</code>.</p>
+  <details><summary>Parte 0 · Preparación</summary>
+<pre><code>lsblk -d -o NAME,SIZE
+sudo vgs
+sudo mkdir -p /datos/taller/{clientes,ordenes,inventario} /backup /restaurado
+sudo chown -R $USER: /datos /backup /restaurado
+for i in $(seq -w 1 12); do echo "Cliente $i" > /datos/taller/clientes/cliente_$i.txt; done
+for i in $(seq 1 80); do echo "Orden $i" > /datos/taller/ordenes/orden_$i.txt; done
+for i in $(seq -w 1 30); do echo "Articulo $i;stock $i" > /datos/taller/inventario/articulo_$i.txt; done</code></pre></details>
+  <details><summary>Parte 1 · RAID</summary>
+<pre><code>lsblk
+sudo mdadm --create /dev/md0 --level=5 --raid-devices=3 /dev/sdb /dev/sdc /dev/sdd
+cat /proc/mdstat
+sudo mkfs.ext4 /dev/md0
+sudo mkdir -p /mnt/raid
+sudo mount /dev/md0 /mnt/raid
+echo "danylo" | sudo tee /mnt/raid/control.txt
+sha256sum /mnt/raid/control.txt > ~/control.sha256
+sudo mdadm /dev/md0 --fail /dev/sdc
+sudo mdadm /dev/md0 --remove /dev/sdc
+lsblk
+sudo mdadm --zero-superblock /dev/sdc
+sudo mdadm /dev/md0 --add /dev/sdc
+cat /proc/mdstat            # repite hasta que no salga recovery
+sudo mdadm --detail /dev/md0
+sha256sum -c ~/control.sha256</code></pre>
+  <p>RAID 5 con 3 × 1 GB: (3 − 1) × 1 = <b>2 GB útiles</b>. RAID 10 con 4 × 1 GB: <b>2 GB</b>, tolera <b>como mínimo 1 fallo</b> (hasta 2 si caen en espejos distintos).</p></details>
+  <details><summary>Parte 2 · Copias diferenciales y LUKS</summary>
+  <p>La clave: <code>sim.snar</code> no se toca nunca. Cada diferencial trabaja con una <b>copia</b> de él, así siempre compara con la completa.</p>
+<pre><code>tar -czvf /backup/completa.tar.gz -g /backup/sim.snar -C /datos taller
+# día 1 (los tres echo)
+cp /backup/sim.snar /backup/dif.snar
+tar -czvf /backup/diferencial1.tar.gz -g /backup/dif.snar -C /datos taller
+# día 2 (dos echo y el rm)
+cp /backup/sim.snar /backup/dif.snar
+tar -czvf /backup/diferencial2.tar.gz -g /backup/dif.snar -C /datos taller
+tar -tvzf /backup/diferencial1.tar.gz
+tar -tvzf /backup/diferencial2.tar.gz
+# 4. solo articulo_12
+tar -xzvf /backup/completa.tar.gz -C /restaurado taller/inventario/articulo_12.txt
+# 5. completa + diferencial2
+mkdir -p /restaurado/completo
+tar -xzf /backup/completa.tar.gz -g /dev/null -C /restaurado/completo
+tar -xzf /backup/diferencial2.tar.gz -g /dev/null -C /restaurado/completo
+diff -r /datos/taller /restaurado/completo/taller && echo IDENTICOS
+# 6. hashes con rutas relativas
+cd /backup
+sha256sum completa.tar.gz diferencial1.tar.gz diferencial2.tar.gz > copias.sha256
+# 7. LUKS
+lsblk
+sudo cryptsetup luksFormat /dev/sde
+sudo cryptsetup open /dev/sde usb_cifrado
+sudo mkfs.ext4 /dev/mapper/usb_cifrado
+sudo mkdir -p /mnt/usb
+sudo mount /dev/mapper/usb_cifrado /mnt/usb
+sudo cp /backup/completa.tar.gz /backup/diferencial1.tar.gz /backup/diferencial2.tar.gz /backup/copias.sha256 /mnt/usb/
+cd /mnt/usb
+sha256sum -c copias.sha256
+# 8. cerrar
+cd ~
+sudo umount /mnt/usb
+sudo cryptsetup close usb_cifrado
+lsblk</code></pre></details>
+  <details><summary>Parte 3 · Imagen en caliente con LVM</summary>
+<pre><code>sudo vgs
+sudo pvcreate /dev/sdf
+sudo vgextend ubuntu-vg /dev/sdf
+sudo mkfs.ext4 -L imagenes /dev/sdg
+sudo mkdir -p /mnt/imagenes
+sudo mount /dev/sdg /mnt/imagenes
+echo "danylo $(date '+%F %T')" | sudo tee /root/control_imagen.txt
+sudo lvcreate -L 4G -s -n snap_sim /dev/ubuntu-vg/ubuntu-lv
+echo "despues" | sudo tee /root/despues.txt
+sudo fsarchiver savefs -j2 /mnt/imagenes/simulacro.fsa /dev/ubuntu-vg/snap_sim
+cd /mnt/imagenes
+sha256sum simulacro.fsa | sudo tee simulacro.fsa.sha256
+cd ~
+sudo lvremove -y /dev/ubuntu-vg/snap_sim
+sudo vgreduce ubuntu-vg /dev/sdf
+sudo pvremove /dev/sdf
+cd /mnt/imagenes
+sha256sum -c simulacro.fsa.sha256
+sudo fsarchiver archinfo simulacro.fsa
+cd ~
+sudo pvcreate /dev/sdh
+sudo vgcreate vgsim /dev/sdh
+sudo lvcreate -l 100%FREE -n lv_sim vgsim
+sudo fsarchiver restfs /mnt/imagenes/simulacro.fsa id=0,dest=/dev/vgsim/lv_sim
+sudo mkdir -p /mnt/restaurado
+sudo mount /dev/vgsim/lv_sim /mnt/restaurado
+sudo cat /mnt/restaurado/root/control_imagen.txt
+sudo ls /mnt/restaurado/root/despues.txt
+sudo diff -r /datos/taller /mnt/restaurado/datos/taller && echo IDENTICOS
+sudo umount /mnt/restaurado
+sudo vgchange -an vgsim
+sudo lvs</code></pre>
+  <p><code>despues.txt</code> no está porque la instantánea congela el volumen en el momento en que se crea; el fichero se escribió después en el volumen original.</p></details>
+  <details><summary>Parte 4 · Respuestas modelo</summary><div id="p4sol"></div></details>
+ </div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const KEY='ra2sim-v1';
+const sha256=(()=>{const K=[],H=[];let n=2,c=0;const isP=x=>{for(let i=2;i*i<=x;i++)if(x%i==0)return 0;return 1};
+ while(c<64){if(isP(n)){if(c<8)H[c]=(Math.sqrt(n)%1)*2**32|0;K[c]=(Math.cbrt(n)%1)*2**32|0;c++}n++}
+ return s=>{const m=new TextEncoder().encode(s),l=m.length,L=((l+9+63)>>6)<<6,w=new Uint8Array(L);w.set(m);w[l]=0x80;const dv=new DataView(w.buffer);dv.setUint32(L-4,(l*8)>>>0);dv.setUint32(L-8,Math.floor(l*8/2**32));
+  let h=H.slice();const W=new Array(64);
+  for(let o=0;o<L;o+=64){for(let i=0;i<16;i++)W[i]=dv.getUint32(o+i*4);
+   for(let i=16;i<64;i++){const a=W[i-15],b=W[i-2];const s0=(a>>>7|a<<25)^(a>>>18|a<<14)^(a>>>3),s1=(b>>>17|b<<15)^(b>>>19|b<<13)^(b>>>10);W[i]=(W[i-16]+s0+W[i-7]+s1)|0}
+   let [a,b,c,d,e,f,g,hh]=h;
+   for(let i=0;i<64;i++){const S1=(e>>>6|e<<26)^(e>>>11|e<<21)^(e>>>25|e<<7),ch=(e&f)^(~e&g),t1=(hh+S1+ch+K[i]+W[i])|0,S0=(a>>>2|a<<30)^(a>>>13|a<<19)^(a>>>22|a<<10),mj=(a&b)^(a&c)^(b&c),t2=(S0+mj)|0;hh=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0}
+   h=[a,b,c,d,e,f,g,hh].map((x,i)=>(x+h[i])|0)}
+  return h.map(x=>(x>>>0).toString(16).padStart(8,'0')).join('')}})();
+const ser=x=>typeof x==='string'?x:JSON.stringify(x);
+const hashN=n=>sha256(ser(n.x));
+const uid=()=>'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c=='x'?r:(r&3|8)).toString(16)});
+const mac=()=>'080027'+Array.from({length:6},()=>'0123456789ABCDEF'[Math.random()*16|0]).join('');
+
+let S,G,UI={view:'det',sel:'sim',snapSel:null};
+function fresh(){return{vm:null,ev:[],seq:0,done:{},ans:{},start:null,end:null,lsblkOk:false,warn:{nolsblk:0,sde:0,prac:0,sys:0}}}
+function ev(t,o={}){S.ev.push({t,...o,s:++S.seq});if(S.ev.length>3000)S.ev.splice(0,500)}
+
+/* ---------- guest model ---------- */
+const D=(o='root',extra={})=>({d:1,c:{},o,m:0,...extra});
+const F=(x,o='root')=>({f:1,x,o,m:0,t:Date.now()});
+function newGuest(){
+ const r=D();const put=(p,n)=>{const ps=p.split('/').filter(Boolean);let d=r;for(let i=0;i<ps.length-1;i++){d.c[ps[i]]=d.c[ps[i]]||D();d=d.c[ps[i]]}d.c[ps.at(-1)]=n};
+ ['bin','boot','etc','home','media','mnt','opt','srv','usr','var','var/log','usr/bin','usr/lib'].forEach(p=>put(p,D()));
+ put('root',D('root',{pv:1}));put('root/.bashrc',F('# ~/.bashrc\n'));put('tmp',D('*'));
+ put('home/alumno',D('alumno'));put('home/alumno/.bashrc',F('# ~/.bashrc\n','alumno'));put('home/alumno/.profile',F('# ~/.profile\n','alumno'));
+ put('etc/hostname',F('si-limpia\n'));put('etc/os-release',F('PRETTY_NAME="Ubuntu 24.04.1 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\n'));
+ put('etc/fstab',F('/dev/disk/by-id/dm-uuid-LVM-ubuntu--vg-ubuntu--lv / ext4 defaults 0 1\n/dev/disk/by-uuid/5b1f7c2e /boot ext4 defaults 0 1\n/swap.img none swap sw 0 0\n'));
+ put('var/log/syslog',F('Dec 14 08:00:01 si-limpia systemd[1]: Started.\n'));put('swap.img',F('[swap]'));
+ return{clk:1,fs:{'lv:ubuntu-vg/ubuntu-lv':{type:'ext4',label:'',uuid:uid(),tree:r,used:9.1},'sda2':{type:'ext4',label:'',uuid:uid(),tree:D(),used:0.2}},
+  md:{},sup:{},luks:{},crypt:{},pv:{sda3:'ubuntu-vg'},vg:{'ubuntu-vg':{}},lv:{'ubuntu-vg/ubuntu-lv':{size:28,alloc:[{pv:'sda3',gb:28}],act:true}},
+  mnt:[{dev:'lv:ubuntu-vg/ubuntu-lv',p:'/'},{dev:'sda2',p:'/boot'}],cwd:'/home/alumno',root:false,ucwd:'/home/alumno'}
+}
+const SYS={sda:30,sda1:0.001,sda2:2,sda3:28};
+const vdisks=()=>S.vm?S.vm.disks.slice().sort((a,b)=>a.port-b.port):[];
+const roles=()=>vdisks().map(d=>d.f);
+function dname(id){if(SYS[id]!==undefined)return id;if(id.startsWith('md:'))return id.slice(3);if(id.startsWith('lv:')){const[v,l]=id.slice(3).split('/');return v.replace(/-/g,'--')+'-'+l.replace(/-/g,'--')}if(id.startsWith('crypt:'))return id.slice(6);const i=vdisks().findIndex(d=>d.f===id);return i<0?'?':'sd'+'bcdefghijklmnopqrstuvwxyz'[i]}
+function dpath(id){if(id.startsWith('lv:'))return'/dev/'+id.slice(3);if(id.startsWith('crypt:'))return'/dev/mapper/'+id.slice(6);return'/dev/'+dname(id)}
+function mdSize(m){if(!m)return 0;const s=Math.min(...m.disks.map(d=>dgb(d)))-0.002,n=m.n;return{0:n*s,1:s,5:(n-1)*s,6:(n-2)*s,10:n*s/2}[m.level]}
+function dgb(id){if(SYS[id]!==undefined)return SYS[id];if(id.startsWith('md:'))return mdSize(G.md[id.slice(3)]);if(id.startsWith('lv:'))return G.lv[id.slice(3)]?.size||0;if(id.startsWith('crypt:'))return dgb(G.crypt[id.slice(6)].dev)-0.016;return vdisks().find(d=>d.f===id)?.gb||0}
+const isDisk=id=>!id.includes(':');
+function allDevs(){return['sda','sda1','sda2','sda3',...roles(),...Object.keys(G.md).map(k=>'md:'+k),...Object.keys(G.lv).filter(k=>G.lv[k].act).map(k=>'lv:'+k),...Object.keys(G.crypt).map(k=>'crypt:'+k)]}
+function fsKey(id){return id.startsWith('crypt:')?'luks:'+G.crypt[id.slice(6)].dev:id}
+const fsOf=id=>G.fs[fsKey(id)];
+const mountOf=id=>G.mnt.find(m=>m.dev===id);
+function rdev(p){if(!p)return null;
+ if(p.startsWith('LABEL=')){const l=p.slice(6);return allDevs().find(d=>!G.luks[d]&&fsOf(d)?.label===l)||null}
+ if(p.startsWith('UUID=')){const u=p.slice(5);return allDevs().find(d=>fsOf(d)?.uuid===u)||null}
+ p=norm(p);if(!p.startsWith('/dev/'))return null;const n=p.slice(5);
+ if(n.startsWith('mapper/')){const m=n.slice(7);if(G.crypt[m])return'crypt:'+m;return Object.keys(G.lv).filter(k=>G.lv[k].act).map(k=>'lv:'+k).find(id=>dname(id)===m)||null}
+ if(n.includes('/'))return G.lv[n]&&G.lv[n].act?'lv:'+n:null;
+ if(G.md[n])return'md:'+n;
+ return allDevs().find(id=>isDisk(id)&&dname(id)===n)||null}
+function pvSize(id){return dgb(id)-(SYS[id]!==undefined?0:0.004)}
+function pvUsed(id){let u=0;for(const l of Object.values(G.lv))for(const a of l.alloc)if(a.pv===id)u+=a.gb;return u}
+function vgPvs(vg){return Object.keys(G.pv).filter(p=>G.pv[p]===vg)}
+function vgSize(vg){return vgPvs(vg).reduce((s,p)=>s+pvSize(p),0)}
+function vgFree(vg){return vgPvs(vg).reduce((s,p)=>s+pvSize(p)-pvUsed(p),0)}
+function vgLvs(vg){return Object.keys(G.lv).filter(k=>k.split('/')[0]===vg)}
+function mdTick(){const now=Date.now();for(const m of Object.values(G.md))if(m.until&&now>=m.until){m.until=0;m.mem.forEach(x=>{if(x.st==='rec'||x.st==='sync')x.st='act'})}}
+function memberOf(d){for(const[n,m]of Object.entries(G.md))if(m.mem.some(x=>x.d===d))return n;return null}
+function inUse(id){if(id==='sda'||SYS[id]!==undefined)return'system';if(mountOf(id))return'mounted';if(memberOf(id))return'raid';if(G.pv[id]!==undefined)return'pv';if(Object.values(G.crypt).some(c=>c.dev===id))return'crypt';return null}
+
+/* ---------- paths ---------- */
+const home=()=>G.root?'/root':'/home/alumno';
+function norm(p){if(p===undefined||p===null||p==='')return G.cwd;if(p==='~'||p.startsWith('~/'))p=home()+p.slice(1);if(!p.startsWith('/'))p=G.cwd+'/'+p;const o=[];for(const s of p.split('/')){if(!s||s==='.')continue;if(s==='..')o.pop();else o.push(s)}return'/'+o.join('/')}
+const dirn=p=>{const i=p.lastIndexOf('/');return i<=0?'/':p.slice(0,i)};
+const basen=p=>p.slice(p.lastIndexOf('/')+1);
+function where(abs){let b=null;for(const m of G.mnt)if(abs===m.p||abs.startsWith(m.p==='/'?'/':m.p+'/'))if(!b||m.p.length>b.p.length)b=m;return{fs:fsOf(b.dev),rel:abs.slice(b.p.length).split('/').filter(Boolean),m:b}}
+function devDir(abs){
+ if(abs==='/dev'){const c={};allDevs().forEach(id=>{if(isDisk(id)||id.startsWith('md:'))c[dname(id)]={f:1,x:'',o:'root',blk:1}});c.mapper={d:1,c:{},o:'root'};Object.keys(G.vg).forEach(v=>{if(vgLvs(v).some(k=>G.lv[k].act))c[v]={d:1,c:{},o:'root'}});c.null={f:1,x:'',o:'root'};return{d:1,c,o:'root',virt:1}}
+ if(abs==='/dev/mapper'){const c={control:{f:1,x:'',o:'root'}};allDevs().filter(id=>id.startsWith('lv:')||id.startsWith('crypt:')).forEach(id=>c[dname(id)]={f:1,x:'',o:'root',blk:1});return{d:1,c,o:'root',virt:1}}
+ const v=abs.slice(5);if(G.vg[v]){const c={};vgLvs(v).filter(k=>G.lv[k].act).forEach(k=>c[k.split('/')[1]]={f:1,x:'',o:'root',blk:1});return{d:1,c,o:'root',virt:1}}
+ if(abs==='/dev/null')return{f:1,x:'',o:'*'};
+ return rdev(abs)?{f:1,x:'',o:'root',blk:1}:null}
+function getN(abs){
+ if(abs==='/proc')return{d:1,c:{mdstat:{f:1,x:'',o:'root'}},o:'root',virt:1};
+ if(abs==='/proc/mdstat')return{f:1,x:mdstat(),o:'root',virt:1};
+ if(abs==='/dev'||abs.startsWith('/dev/'))return devDir(abs);
+ const{fs,rel}=where(abs);if(!fs)return null;let n=fs.tree;for(const s of rel){if(!n.d||!n.c[s])return null;n=n.c[s]}return n}
+function denied(abs){const ps=abs.split('/').filter(Boolean);let p='';for(const s of ps){p+='/'+s;const n=getN(p);if(!n)return false;if(n.d&&n.pv)return true}return false}
+const canW=n=>n.o==='alumno'||n.o==='*';
+function roAt(abs){return where(abs).m.ro}
+function wfile(abs,x,priv,app){
+ if(abs==='/dev/null')return null;if(abs.startsWith('/dev/')||abs.startsWith('/proc'))return'Permission denied';
+ const par=getN(dirn(abs)),nm=basen(abs);
+ if(!par)return'No such file or directory';if(!par.d)return'Not a directory';
+ if(!priv&&denied(dirn(abs)))return'Permission denied';
+ const ex=par.c[nm];if(ex&&ex.d)return'Is a directory';
+ if(roAt(abs))return'Read-only file system';
+ if(!priv&&!(ex?(ex.o==='alumno'||ex.o==='*'):canW(par)))return'Permission denied';
+ const nx=app&&ex&&typeof ex.x==='string'&&typeof x==='string'?ex.x+x:x;
+ par.c[nm]={f:1,x:nx,o:ex?ex.o:(priv?'root':'alumno'),m:++G.clk,t:Date.now()};
+ if(abs.startsWith('/root/'))ev('write',{p:abs});
+ return null}
+function mkd(abs,priv,parents){
+ const ps=abs.split('/').filter(Boolean);let p='';
+ for(let i=0;i<ps.length;i++){const q=p+'/'+ps[i];const n=getN(q);
+  if(n){if(!n.d)return`cannot create directory '${abs}': Not a directory`;if(i===ps.length-1&&!parents)return`cannot create directory '${abs}': File exists`;p=q;continue}
+  if(!parents&&i<ps.length-1)return`cannot create directory '${abs}': No such file or directory`;
+  const par=getN(p||'/');if(!priv&&(denied(p||'/')||!canW(par)))return`cannot create directory '${q}': Permission denied`;
+  if(roAt(q))return`cannot create directory '${q}': Read-only file system`;
+  par.c[ps[i]]=D(priv?'root':'alumno');par.c[ps[i]].m=++G.clk;p=q}
+ return null}
+function nodeAt(tree,rel){let n=tree;for(const s of rel.split('/').filter(Boolean)){if(!n||!n.d||!n.c[s])return null;n=n.c[s]}return n}
+function same(a,b){if(!a||!b)return false;if(a.f&&b.f)return ser(a.x)===ser(b.x);if(!(a.d&&b.d))return false;const ka=Object.keys(a.c).sort(),kb=Object.keys(b.c).sort();if(ka.join('/')!==kb.join('/'))return false;return ka.every(k=>same(a.c[k],b.c[k]))}
+function countF(n){if(!n)return 0;if(n.f)return 1;return Object.values(n.c).reduce((s,c)=>s+countF(c),0)}
+
+/* ---------- shell ---------- */
+const ok=(out='')=>({out,err:'',code:0});
+const er=(err,code=1)=>({out:'',err:err.endsWith('\n')?err:err+'\n',code});
+function splitRaw(s,ops){const out=[];let cur='',q=null,dep=0,last=null;
+ for(let i=0;i<s.length;i++){const c=s[i];
+  if(q){cur+=c;if(c===q)q=null;else if(c==='\\'&&q==='"'){cur+=s[++i]||''}continue}
+  if(c==='"'||c==="'"){q=c;cur+=c;continue}
+  if(c==='\\'){cur+=c+(s[i+1]||'');i++;continue}
+  if(c==='$'&&s[i+1]==='('){dep++;cur+='$(';i++;continue}
+  if(c==='('&&dep){dep++;cur+=c;continue}
+  if(c===')'&&dep){dep--;cur+=c;continue}
+  if(!dep){const op=ops.find(o=>s.startsWith(o,i)&&!(o==='|'&&(s[i+1]==='|'))&&!(o==='&'&&(s[i+1]==='&'||s[i-1]==='>'||s[i+1]==='>')));
+   if(op){out.push({c:cur,op:last});last=op;cur='';i+=op.length-1;continue}}
+  cur+=c}
+ out.push({c:cur,op:last});return out}
+function varVal(k,sh){if(k==='USER'||k==='LOGNAME')return G.root?'root':'alumno';if(k==='HOME')return home();if(k==='PWD')return G.cwd;if(k==='?')return String(sh.code);if(k==='HOSTNAME')return'si-limpia';if(k==='SHELL')return'/bin/bash';return sh.vars[k]??''}
+async function expand(s,sh){let out='',q=null;
+ for(let i=0;i<s.length;i++){const c=s[i];
+  if(q==="'"){out+=c;if(c==="'")q=null;continue}
+  if(c==="'"&&!q){q="'";out+=c;continue}
+  if(c==='"'){q=q?null:'"';out+=c;continue}
+  if(c==='\\'){out+=c+(s[i+1]||'');i++;continue}
+  if(c==='$'&&s[i+1]==='('){let d=1,j=i+2;for(;j<s.length&&d;j++){if(s[j]==='(')d++;else if(s[j]===')')d--}const inner=s.slice(i+2,j-1);let v=(await capture(inner,sh)).replace(/\n+$/,'');if(!q)v=v.replace(/\s+/g,' ');out+=v;i=j-1;continue}
+  if(c==='$'){const m=/^(\{(\w+)\}|(\w+|\?))/.exec(s.slice(i+1));if(m){out+=varVal(m[2]||m[3],sh);i+=m[0].length;continue}}
+  out+=c}
+ return out}
+function tokenize(s){const w=[];let cur=null,q=null;const push=()=>{if(cur){w.push(cur);cur=null}};
+ for(let i=0;i<s.length;i++){const c=s[i];
+  if(q){if(c===q){q=null;continue}if(q==='"'&&c==='\\'&&/["\\$`]/.test(s[i+1]||'')){cur.t+=s[++i];continue}cur.t+=c;continue}
+  if(/\s/.test(c)){push();continue}
+  if(c==='>'||(c==='<')){let op=c;if(cur&&!cur.q&&(cur.t==='2'||cur.t==='&')){op=cur.t+'>';cur=null}else push();if(s[i+1]==='>'){op+='>';i++}if(s[i+1]==='&'&&/\d/.test(s[i+2]||'')){op+='&'+s[i+2];i+=2}w.push({t:op,op:1});continue}
+  cur=cur||{t:'',q:false};
+  if(c==='"'||c==="'"){q=c;cur.q=true;continue}
+  if(c==='\\'){cur.t+=s[++i]||'';cur.q=true;continue}
+  cur.t+=c}
+ push();return w}
+function brace(s){const m=/^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/.exec(s);if(!m)return[s];return m[2].split(',').flatMap(x=>brace(m[1]+x+m[3]))}
+function glob(s){if(!/[*?]/.test(s))return[s];const abs=s.startsWith('/');const parts=s.split('/');let res=[abs?'':null];
+ const start=abs?1:0;let bases=[abs?'/':G.cwd],outs=[abs?'':''];
+ for(let i=start;i<parts.length;i++){const seg=parts[i];const nb=[],no=[];
+  for(let k=0;k<bases.length;k++){const b=bases[k],o=outs[k];
+   if(!/[*?]/.test(seg)){nb.push(norm(b+'/'+seg));no.push(o+(o||abs?'/':'')+seg);continue}
+   const n=getN(b);if(!n||!n.d)continue;const re=new RegExp('^'+seg.replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$');
+   for(const k2 of Object.keys(n.c).sort())if(re.test(k2)&&(seg.startsWith('.')||!k2.startsWith('.'))){nb.push(norm(b+'/'+k2));no.push(o+(o||abs?'/':'')+k2)}}
+  bases=nb;outs=no}
+ const r=outs.filter((o,k)=>getN(bases[k]));return r.length?r:[s]}
+function expWord(t){if(t.q)return[t.t];let s=t.t;if(s==='~'||s.startsWith('~/'))s=home()+s.slice(1);return brace(s).flatMap(glob)}
+function joinLines(lines){const out=[];let buf='';for(const l of lines){buf=buf?buf+' '+l.trim():l;const t=buf.trim();
+  const open=(/^for\b/.test(t)&&!/\bdone\s*$/.test(t))||/(\\|\||&&|>|;)\s*$/.test(t)&&!/;\s*done\s*$/.test(t)&&!/;$/.test(t)||/(\\|\||&&|>)\s*$/.test(t);
+  if(open){if(t.endsWith('\\'))buf=buf.replace(/\\\s*$/,'');continue}out.push(buf);buf=''}if(buf)out.push(buf);return out}
+async function runLine(line,sh){line=line.trim();if(!line||line.startsWith('#'))return 0;
+ const fm=/^for\s+(\w+)\s+in\s+(.*?);\s*do\s+(.*?);?\s*done\s*$/.exec(line);
+ if(fm){const ex=await expand(fm[2],sh);const ws=tokenize(ex).flatMap(expWord);for(const v of ws){sh.vars[fm[1]]=v;await runList(fm[3],sh)}return sh.code}
+ if(/^(while|if|until|case)\b/.test(line)){pr(sh,'bash: el simulador solo admite bucles for de una línea: for i in ...; do ...; done\n',1);return sh.code=2}
+ const am=/^(\w+)=(\S*)$/.exec(line);if(am){sh.vars[am[1]]=(await expand(am[2],sh)).replace(/^["']|["']$/g,'');return sh.code=0}
+ return runList(line,sh)}
+async function runList(s,sh){for(const p of splitRaw(s,['&&','||',';'])){if(p.op==='&&'&&sh.code!==0)continue;if(p.op==='||'&&sh.code===0)continue;if(!p.c.trim())continue;sh.code=await runPipe(p.c,sh)}return sh.code}
+async function runPipe(s,sh){const parts=splitRaw(s,['|']);let input='',code=0;
+ for(let i=0;i<parts.length;i++){const r=await runCmd(parts[i].c,sh,input,i<parts.length-1);input=r.out;code=r.code}
+ return code}
+function pr(sh,text,isErr){if(!text)return;if(sh.cap&&!isErr)sh.cap.push(text);else tw(text,isErr?'er':'')}
+async function capture(inner,sh){const sub={vars:sh.vars,code:0,cap:[]};await runList(inner,sub);return sub.cap.join('')}
+async function runCmd(raw,sh,stdin,piped){
+ const toks=tokenize(await expand(raw,sh));const argv=[],red=[];
+ for(let k=0;k<toks.length;k++){const t=toks[k];if(t.op){if(/&\d$/.test(t.t))red.push({op:t.t});else red.push({op:t.t,f:toks[++k]?expWord(toks[k])[0]:null});continue}argv.push(...expWord(t))}
+ if(!argv.length)return{out:'',code:0};
+ // redirect pre-check (bash opens the file before running)
+ for(const R of red){if(R.op==='>'||R.op==='>>'||R.op==='&>'){if(!R.f){pr(sh,"bash: syntax error near unexpected token `newline'\n",1);return{out:'',code:2}}const e=wfile(norm(R.f),'',G.root,R.op==='>>');if(e){pr(sh,`bash: ${R.f}: ${e}\n`,1);return{out:'',code:1}}}
+  if(R.op==='<'){const n=getN(norm(R.f));if(!n){pr(sh,`bash: ${R.f}: No such file or directory\n`,1);return{out:'',code:1}}stdin=ser(n.x)}}
+ let priv=G.root,name=argv[0],args=argv.slice(1);
+ if(name==='sudo'){
+  while(args[0]&&args[0].startsWith('-')){const o=args.shift();if((o==='-i'||o==='-s')&&!args.length){becomeRoot();return{out:'',code:0}}}
+  if(!args.length){pr(sh,'usage: sudo -h | -K | -k | -V\nusage: sudo [-u user] command\n',1);return{out:'',code:1}}
+  priv=true;name=args.shift();
+  if(name==='su'){becomeRoot();return{out:'',code:0}}}
+ if(name==='su'){pr(sh,'Password: \nsu: Authentication failure (usa sudo -i)\n',1);return{out:'',code:1}}
+ const fn=CMD[name];let r;
+ if(!fn){r=/^(nano|vi|vim|gedit|mcedit|emacs)$/.test(name)?er(`${name}: no hay editores en el simulador. Usa: echo "texto" | sudo tee fichero`,127):er(`${name}: command not found`,127)}
+ else{try{r=await fn({a:args,priv,stdin,sh,name,piped})}catch(e){r=er(`${name}: error interno del simulador: ${e.message}`,1)}}
+ r.out=r.out||'';r.err=r.err||'';let out=r.out,err=r.err;
+ for(const R of red){
+  if(R.op==='2>&1'){out+=err;err=''}
+  else if(R.op==='2>'||R.op==='2>>'){if(R.f&&R.f!=='/dev/null')wfile(norm(R.f),err,true,R.op==='2>>');err=''}
+  else if(R.op==='&>'){wfile(norm(R.f),out+err,true,false);out='';err=''}
+  else if(R.op==='>'||R.op==='>>'){wfile(norm(R.f),out,true,true);out=''}}
+ pr(sh,err,1);
+ if(piped)return{out,code:r.code};
+ pr(sh,out,0);return{out:'',code:r.code}}
+function becomeRoot(){if(G.root)return;G.ucwd=G.cwd;G.root=true;G.cwd='/root'}
+
+/* ---------- output helpers ---------- */
+function table(rows,indent='  ',right=[]){const w=[];rows.forEach(r=>r.forEach((c,i)=>w[i]=Math.max(w[i]||0,String(c).length)));return rows.map(r=>indent+r.map((c,i)=>right.includes(i)?String(c).padStart(w[i]):String(c).padEnd(w[i])).join(' ').trimEnd()).join('\n')+'\n'}
+function hsz(gb){if(gb<1)return Math.round(gb*1024)+'M';const r=Math.round(gb*10)/10;return(Number.isInteger(r)?r:r.toFixed(1))+'G'}
+function lvg(v){const c=Math.ceil(v*100-1e-6)/100;return(Math.abs(v-c)>1e-6?'<':'')+c.toFixed(2)+'g'}
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const pad=n=>String(n).padStart(2,'0');
+function fmtDate(fmt){const d=new Date();const map={F:`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,T:`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,Y:d.getFullYear(),m:pad(d.getMonth()+1),d:pad(d.getDate()),H:pad(d.getHours()),M:pad(d.getMinutes()),S:pad(d.getSeconds()),D:`${pad(d.getMonth()+1)}/${pad(d.getDate())}/${String(d.getFullYear()).slice(2)}`,R:`${pad(d.getHours())}:${pad(d.getMinutes())}`,b:MON[d.getMonth()],a:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()],A:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()],s:Math.floor(d/1000),Z:'CET'};
+ if(!fmt)return`${map.a} ${map.b} ${pad(d.getDate())} ${map.T} CET ${map.Y}`;return fmt.replace(/%(\w)/g,(m,k)=>map[k]??m)}
+function lsTime(t){const d=new Date(t||Date.now());return`${MON[d.getMonth()]} ${String(d.getDate()).padStart(2)} ${pad(d.getHours())}:${pad(d.getMinutes())}`}
+function destr(ids,what){if(!S.lsblkOk&&what!=='mdadd')S.warn.nolsblk++;S.lsblkOk=false;const r=roles();if(ids.includes(r[3])&&what!=='luks'&&!S.ev.some(e=>e.t==='luksFormat'))S.warn.sde++;ev('destr',{ids,what})}
+function needRoot(c,msg){return c.priv?null:er(msg||`${c.name}: Permission denied (¿te falta sudo?)`)}
+
+/* ---------- mdstat / lsblk ---------- */
+function mdstat(){mdTick();let o='Personalities : [raid0] [raid1] [raid6] [raid5] [raid4] [raid10]\n';
+ for(const[n,m]of Object.entries(G.md)){
+  const mem=m.mem.map(x=>`${dname(x.d)}[${x.i}]${x.st==='F'?'(F)':x.st==='S'?'(S)':''}`).reverse().join(' ');
+  const blocks=Math.round(mdSize(m)*1048576);const act=m.mem.filter(x=>x.st==='act'||x.st==='sync').length;
+  const U=Array.from({length:m.n},(_,i)=>{const x=m.mem.find(y=>y.slot===i&&(y.st==='act'||y.st==='sync'));return x?'U':'_'}).join('');
+  o+=`${n} : active raid${m.level} ${mem}\n      ${blocks} blocks super 1.2${m.level==5?' level 5, 512k chunk, algorithm 2':''} [${m.n}/${act}] [${U}]\n`;
+  if(m.until){const p=Math.max(0,Math.min(99.9,(1-(m.until-Date.now())/m.dur)*100));const bar='='.repeat(Math.floor(p/5))+'>'+'.'.repeat(19-Math.floor(p/5));o+=`      [${bar}]  ${m.op} = ${p.toFixed(1)}% (${Math.round(blocks/2*p/100)}/${Math.round(blocks/2)}) finish=${((m.until-Date.now())/60000).toFixed(1)}min speed=104857K/sec\n`}
+  else if(act===m.n)ev('mdClean',{n});
+  o+='      \n'}
+ return o+'unused devices: <none>\n'}
+function kids(id){const k=[];if(id==='sda')k.push('sda1','sda2','sda3');
+ for(const[n,m]of Object.entries(G.md))if(m.mem.some(x=>x.d===id))k.push('md:'+n);
+ for(const[n,c]of Object.entries(G.crypt))if(c.dev===id)k.push('crypt:'+n);
+ for(const[n,l]of Object.entries(G.lv))if(l.act&&l.alloc.some(a=>a.pv===id))k.push('lv:'+n);
+ return k}
+function dtype(id){if(id==='sr0')return'rom';if(SYS[id]!==undefined&&id!=='sda')return'part';if(isDisk(id))return'disk';if(id.startsWith('md:'))return'raid'+G.md[id.slice(3)].level;if(id.startsWith('lv:'))return'lvm';return'crypt'}
+function fstype(id){if(G.luks[id])return'crypto_LUKS';if(G.sup[id])return'linux_raid_member';if(G.pv[id]!==undefined)return'LVM2_member';const f=fsOf(id);return f?f.type:''}
+function majmin(id){if(id==='sr0')return'11:0';if(isDisk(id)){if(SYS[id]!==undefined)return'8:'+(id==='sda'?0:+id.slice(3));const i=roles().indexOf(id)+1;return'8:'+i*16}if(id.startsWith('md:'))return'9:0';const all=[...Object.keys(G.lv).map(k=>'lv:'+k),...Object.keys(G.crypt).map(k=>'crypt:'+k)];return'252:'+all.indexOf(id)}
+function lsblkCmd(c){
+ const a=c.a;let cols=['NAME','MAJ:MIN','RM','SIZE','RO','TYPE','MOUNTPOINTS'],only=false,paths=false,devs=[];
+ for(let i=0;i<a.length;i++){const t=a[i];
+  if(t==='-f'||t==='--fs')cols=['NAME','FSTYPE','LABEL','UUID','MOUNTPOINTS'];
+  else if(t==='-o'||t==='--output')cols=a[++i].toUpperCase().split(',');
+  else if(t.startsWith('--output='))cols=t.slice(9).toUpperCase().split(',');
+  else if(t.startsWith('-o')&&t.length>2)cols=t.slice(2).toUpperCase().split(',');
+  else if(t.startsWith('-')&&!t.startsWith('--')){for(const ch of t.slice(1)){if(ch==='d')only=true;else if(ch==='p')paths=true;else if(ch==='f')cols=['NAME','FSTYPE','LABEL','UUID','MOUNTPOINTS'];else if(ch==='o'){cols=a[++i].toUpperCase().split(',')}}}
+  else if(t==='--nodeps')only=true;
+  else devs.push(t)}
+ const rows=[cols.map(x=>x==='MOUNTPOINT'?'MOUNTPOINT':x)];
+ const val=(id,col,pre)=>{const f=id==='sr0'?null:fsOf(id),m=id==='sr0'?null:mountOf(id);
+  switch(col){case'NAME':return pre+(paths?(id==='sr0'?'/dev/sr0':dpath(id).replace(/^\/dev\/(.+)\/(.+)$/,(x,v,l)=>id.startsWith('lv:')?'/dev/mapper/'+dname(id):x)):(id==='sr0'?'sr0':dname(id)));case'MAJ:MIN':return id==='sr0'?'11:0':majmin(id);case'RM':return id==='sr0'?'1':'0';case'SIZE':return id==='sr0'?'1024M':hsz(dgb(id));case'RO':return'0';case'TYPE':return dtype(id);
+   case'MOUNTPOINTS':case'MOUNTPOINT':return m?m.p:(id==='sda3'?'':'');case'FSTYPE':return id==='sr0'?'':fstype(id);case'LABEL':return!G.luks[id]&&!G.sup[id]&&f?f.label||'':'';case'UUID':return id==='sr0'?'':G.luks[id]?G.luks[id].uuid:f?f.uuid:G.sup[id]?G.sup[id].uuid:'';case'FSUSE%':return'';default:return''}};
+ const walk=(id,pre,last,depth)=>{const p=depth?pre+(last?'└─':'├─'):'';rows.push(cols.map(cn=>val(id,cn,cn==='NAME'?p:'')));if(only)return;const ks=kids(id);ks.forEach((k,i)=>walk(k,depth?pre+(last?'  ':'│ '):'',i===ks.length-1,depth+1))};
+ let tops=['sda',...roles(),'sr0'];
+ if(devs.length){tops=[];for(const d of devs){const id=rdev(d);if(!id)return er(`lsblk: ${d}: not a block device`,32);tops.push(id)}}
+ tops.forEach(t=>walk(t,'',true,0));
+ S.lsblkOk=true;ev('lsblk');
+ return ok(table(rows,'',[]))}
+
+/* ---------- commands ---------- */
+const CMD={};
+CMD.help=()=>ok(`Comandos del simulador:
+  ficheros  ls cd pwd cat echo mkdir rm cp mv touch tee chown chmod wc head tail grep sort diff
+  sistema   sudo (sudo -i) whoami id hostname date seq df mount umount lsblk blkid history clear exit apt
+  discos    mdadm  mkfs.ext4  cryptsetup  pvcreate pvs pvremove  vgcreate vgextend vgreduce vgs vgchange
+            vgdisplay  lvcreate lvremove lvs lvdisplay  fsarchiver  wipefs
+  copias    tar (c/x/t, z, v, f, -g, -C)  sha256sum (-c)  watch
+  shell     tuberías |, ; && ||, > >> 2>/dev/null, $(…), $VAR, {a,b}, *, for i in …; do …; done
+  Teclas    ↑/↓ historial · Tab completa · Ctrl+C cancela · Ctrl+L limpia
+`);
+CMD.clear=()=>{T.out.textContent='';return ok()};
+CMD.history=()=>ok(T.hist.map((h,i)=>String(i+1).padStart(5)+'  '+h).join('\n')+'\n');
+CMD.whoami=c=>ok((c.priv?'root':'alumno')+'\n');
+CMD.id=c=>ok(c.priv?'uid=0(root) gid=0(root) groups=0(root)\n':'uid=1000(alumno) gid=1000(alumno) groups=1000(alumno),4(adm),27(sudo)\n');
+CMD.hostname=()=>ok('si-limpia\n');
+CMD.uname=c=>ok(c.a.includes('-a')?'Linux si-limpia 6.8.0-49-generic #49-Ubuntu SMP x86_64 GNU/Linux\n':'Linux\n');
+CMD.true=()=>ok();CMD.false=()=>({out:'',err:'',code:1});
+CMD.sleep=()=>ok();
+CMD.which=c=>ok(c.a.map(x=>CMD[x]?(/^(mdadm|mkfs|cryptsetup|pv|vg|lv|fsarchiver|wipefs|blkid)/.test(x)?'/usr/sbin/':'/usr/bin/')+x:'').filter(Boolean).join('\n')+'\n');
+CMD.exit=()=>{if(G.root){G.root=false;G.cwd=G.ucwd||'/home/alumno';return ok('logout\n')}return ok('(para apagar la máquina usa VirtualBox → Apagar)\n')};
+CMD.logout=CMD.exit;
+CMD.pwd=()=>ok(G.cwd+'\n');
+CMD.date=c=>{const f=c.a.find(x=>x.startsWith('+'));return ok(fmtDate(f?f.slice(1):null)+'\n')};
+CMD.echo=c=>{let a=c.a,nl=true,e=false;while(a[0]&&/^-[ne]+$/.test(a[0])){if(a[0].includes('n'))nl=false;if(a[0].includes('e'))e=true;a=a.slice(1)}let s=a.join(' ');if(e)s=s.replace(/\\n/g,'\n').replace(/\\t/g,'\t');return ok(s+(nl?'\n':''))};
+CMD.printf=c=>ok((c.a[0]||'').replace(/\\n/g,'\n').replace(/%s/g,()=>c.a.splice(1,1)[0]||''));
+CMD.seq=c=>{let a=c.a.slice(),w=false;if(a[0]==='-w'){w=true;a.shift()}let[f,inc,l]=a.length===1?[1,1,+a[0]]:a.length===2?[+a[0],1,+a[1]]:[+a[0],+a[1],+a[2]];if([f,inc,l].some(isNaN))return er(`seq: invalid argument`);const o=[];for(let i=f;inc>0?i<=l:i>=l;i+=inc)o.push(i);const W=String(l).length;return ok(o.map(x=>w?String(x).padStart(W,'0'):x).join('\n')+(o.length?'\n':''))};
+CMD.cd=c=>{const t=c.a[0]===undefined||c.a[0]==='~'?home():c.a[0]==='-'?G.prev||G.cwd:c.a[0];const abs=norm(t);const n=getN(abs);if(!n)return er(`bash: cd: ${c.a[0]}: No such file or directory`);if(!n.d)return er(`bash: cd: ${c.a[0]}: Not a directory`);if(!G.root&&denied(abs))return er(`bash: cd: ${c.a[0]}: Permission denied`);G.prev=G.cwd;G.cwd=abs;return ok()};
+CMD.ls=c=>{let fl='';const ps=[];for(const x of c.a){if(x.startsWith('-')&&x.length>1)fl+=x.replace(/^-+/,'');else ps.push(x)}
+ const l=fl.includes('l'),all=fl.includes('a'),R=fl.includes('R'),dOnly=fl.includes('d'),one=fl.includes('1');
+ if(!ps.length)ps.push('.');let out='',err='',code=0;
+ const line=(n,name)=>{if(!l)return name;const sz=n.d?4096:n.blk?0:ser(n.x).length;const perm=n.blk?'brw-rw----':n.d?(n.pv?'drwx------':n.o==='*'?'drwxrwxrwt':'drwxr-xr-x'):'-rw-r--r--';const own=n.o==='*'?'root':n.o;return`${perm} ${n.d?2:1} ${own.padEnd(6)} ${(n.blk?'disk':own).padEnd(6)} ${String(n.blk?'8, 16':sz).padStart(6)} ${lsTime(n.t)} ${name}`};
+ const list=(abs,label,showLabel)=>{const n=getN(abs);ev('access',{p:abs,found:!!n});
+  if(!n){err+=`ls: cannot access '${label}': No such file or directory\n`;code=2;return}
+  if(n.d&&!dOnly){if(!c.priv&&denied(abs)){err+=`ls: cannot open directory '${label}': Permission denied\n`;code=2;return}
+   let ks=Object.keys(n.c).sort((a,b)=>a.localeCompare(b));if(!all)ks=ks.filter(k=>!k.startsWith('.'));
+   if(showLabel)out+=label+':\n';if(l)out+=`total ${ks.length*4}\n`;
+   const items=(all?['.','..']:[]).concat(ks);
+   out+=items.length?(l||one?items.map(k=>line(k==='.'||k==='..'?n:n.c[k],k)).join('\n'):items.join('  '))+'\n':'';
+   if(R)for(const k of ks)if(n.c[k].d){out+='\n';list(norm(abs+'/'+k),label.replace(/\/$/,'')+'/'+k,true)}}
+  else{if(!c.priv&&denied(dirn(abs))){err+=`ls: cannot access '${label}': Permission denied\n`;code=2;return}out+=line(n,label)+'\n'}};
+ ps.forEach((p,i)=>{if(i&&ps.length>1)out+='\n';list(norm(p),p,ps.length>1||R)});
+ return{out,err,code}};
+CMD.ll=c=>CMD.ls({...c,a:['-la',...c.a]});
+CMD.cat=c=>{if(!c.a.length)return ok(c.stdin);let out='',err='',code=0;
+ for(const p of c.a){if(p.startsWith('-'))continue;const abs=norm(p);const n=getN(abs);ev('access',{p:abs,found:!!n});
+  if(!n){err+=`cat: ${p}: No such file or directory\n`;code=1;continue}if(n.d){err+=`cat: ${p}: Is a directory\n`;code=1;continue}
+  if(!c.priv&&denied(abs)){err+=`cat: ${p}: Permission denied\n`;code=1;continue}
+  if(n.blk){err+=`cat: ${p}: Permission denied\n`;code=1;continue}
+  if(typeof n.x!=='string'){out+='\x1f\x8b\b\0 … (fichero binario: '+(n.x.tar?'archivo tar':n.x.fsa?'imagen fsarchiver':n.x.snar?'instantánea de tar':'datos')+')\n';continue}
+  out+=n.x}
+ return{out,err,code}};
+CMD.touch=c=>{let err='';for(const p of c.a){const abs=norm(p);const n=getN(abs);if(n){n.m=++G.clk;n.t=Date.now();continue}const e=wfile(abs,'',c.priv);if(e)err+=`touch: cannot touch '${p}': ${e}\n`}return err?er(err):ok()};
+CMD.mkdir=c=>{const p=c.a.some(x=>/^-\w*p/.test(x)||x==='--parents');let err='';for(const x of c.a.filter(x=>!x.startsWith('-'))){const e=mkd(norm(x),c.priv,p);if(e)err+='mkdir: '+e+'\n'}return err?er(err):ok()};
+CMD.rm=c=>{const fl=c.a.filter(x=>x.startsWith('-')).join('');const r=/r|R/.test(fl),f=fl.includes('f');let err='',out='';
+ for(const p of c.a.filter(x=>!x.startsWith('-'))){const abs=norm(p);if(abs==='/')return er("rm: it is dangerous to operate recursively on '/'");
+  const n=getN(abs);if(!n){if(!f)err+=`rm: cannot remove '${p}': No such file or directory\n`;continue}
+  if(n.d&&!r){err+=`rm: cannot remove '${p}': Is a directory\n`;continue}
+  if(G.mnt.some(m=>m.p===abs||m.p.startsWith(abs+'/'))){err+=`rm: cannot remove '${p}': Device or resource busy\n`;continue}
+  const par=getN(dirn(abs));if(!c.priv&&(!canW(par)||denied(dirn(abs)))){err+=`rm: cannot remove '${p}': Permission denied\n`;continue}
+  if(roAt(abs)){err+=`rm: cannot remove '${p}': Read-only file system\n`;continue}
+  if(/v/.test(fl))out+=`removed '${p}'\n`;delete par.c[basen(abs)]}
+ return{out,err,code:err?1:0}};
+function cpNode(n,o,keep){if(n.f)return{f:1,x:clone(n.x),o:keep?n.o:o,m:keep?n.m:++G.clk,t:keep?n.t:Date.now()};const d=D(keep?n.o:o);d.m=++G.clk;for(const k in n.c)d.c[k]=cpNode(n.c[k],o,keep);return d}
+function cpmv(c,move){const fl=c.a.filter(x=>x.startsWith('-')).join('');const r=move||/r|R|a/.test(fl),keep=move||fl.includes('a')||fl.includes('p'),v=fl.includes('v');
+ const ps=c.a.filter(x=>!x.startsWith('-'));const nm=move?'mv':'cp';if(ps.length<2)return er(`${nm}: missing destination file operand after '${ps[0]||''}'`);
+ const dst=norm(ps.pop());const dn=getN(dst);if(ps.length>1&&!(dn&&dn.d))return er(`${nm}: target '${dst}' is not a directory`);
+ let err='',out='';
+ for(const p of ps){const abs=norm(p);const n=getN(abs);if(!n){err+=`${nm}: cannot stat '${p}': No such file or directory\n`;continue}
+  if(!c.priv&&denied(abs)){err+=`${nm}: cannot open '${p}' for reading: Permission denied\n`;continue}
+  if(n.d&&!r){err+=`cp: -r not specified; omitting directory '${p}'\n`;continue}
+  const target=dn&&dn.d?norm(dst+'/'+basen(abs)):dst;
+  if(n.f){const e=wfile(target,clone(n.x),c.priv);if(e){err+=`${nm}: cannot create regular file '${target}': ${e}\n`;continue}const t=getN(target);if(keep){t.m=n.m;t.t=n.t}}
+  else{const par=getN(dirn(target));if(!par||!par.d){err+=`${nm}: cannot create directory '${target}': No such file or directory\n`;continue}if(!c.priv&&!canW(par)){err+=`${nm}: cannot create directory '${target}': Permission denied\n`;continue}par.c[basen(target)]=cpNode(n,c.priv?'root':'alumno',keep)}
+  if(move){if(G.mnt.some(m=>m.p===abs)){err+=`mv: cannot move '${p}': Device or resource busy\n`;continue}const pp=getN(dirn(abs));delete pp.c[basen(abs)]}
+  if(v)out+=`'${p}' -> '${target}'\n`}
+ return{out,err,code:err?1:0}}
+CMD.cp=c=>cpmv(c,false);CMD.mv=c=>cpmv(c,true);
+CMD.chown=c=>{const g=needRoot(c,`chown: changing ownership: Operation not permitted`);if(g)return g;const R=c.a.some(x=>/^-\w*R/.test(x));const ps=c.a.filter(x=>!x.startsWith('-'));const own=(ps.shift()||'').split(/[:.]/)[0]||'root';let err='';
+ const set=n=>{n.o=own==='root'?'root':own;if(R&&n.d)Object.values(n.c).forEach(set)};
+ for(const p of ps){const n=getN(norm(p));if(!n){err+=`chown: cannot access '${p}': No such file or directory\n`;continue}set(n)}return err?er(err):ok()};
+CMD.chmod=c=>{const ps=c.a.filter(x=>!x.startsWith('-')).slice(1);for(const p of ps){const n=getN(norm(p));if(!n)return er(`chmod: cannot access '${p}': No such file or directory`);if(!c.priv&&n.o!=='alumno')return er(`chmod: changing permissions of '${p}': Operation not permitted`);if(/777|o\+w|a\+w/.test(c.a[0])&&n.d)n.o='*'}return ok()};
+CMD.tee=c=>{const app=c.a.includes('-a');let err='';for(const p of c.a.filter(x=>!x.startsWith('-'))){const e=wfile(norm(p),c.stdin,c.priv,app);if(e)err+=`tee: ${p}: ${e}\n`}return{out:c.stdin,err,code:err?1:0}};
+function readIn(c,files){if(!files.length)return{t:c.stdin};let t='';for(const p of files){const n=getN(norm(p));if(!n||n.d)return{e:`${c.name}: ${p}: ${n?'Is a directory':'No such file or directory'}`};if(!c.priv&&denied(norm(p)))return{e:`${c.name}: ${p}: Permission denied`};t+=ser(n.x)}return{t}}
+CMD.wc=c=>{const r=readIn(c,c.a.filter(x=>!x.startsWith('-')));if(r.e)return er(r.e);const l=(r.t.match(/\n/g)||[]).length,w=r.t.split(/\s+/).filter(Boolean).length;if(c.a.includes('-l'))return ok(l+'\n');if(c.a.includes('-w'))return ok(w+'\n');return ok(`${l} ${w} ${r.t.length}\n`)};
+function headtail(c,tail){let n=10;const fs=[];for(let i=0;i<c.a.length;i++){if(c.a[i]==='-n')n=+c.a[++i];else if(/^-\d+$/.test(c.a[i]))n=+c.a[i].slice(1);else if(/^-n\d+$/.test(c.a[i]))n=+c.a[i].slice(2);else fs.push(c.a[i])}const r=readIn(c,fs);if(r.e)return er(r.e);const ls=r.t.replace(/\n$/,'').split('\n');const s=tail?ls.slice(-n):ls.slice(0,n);return ok(r.t?s.join('\n')+'\n':'')}
+CMD.head=c=>headtail(c,false);CMD.tail=c=>headtail(c,true);
+CMD.grep=c=>{const fl=c.a.filter(x=>/^-[a-zA-Z]+$/.test(x)).join('');const ps=c.a.filter(x=>!/^-[a-zA-Z]+$/.test(x));const pat=ps.shift();if(pat===undefined)return er('Usage: grep [OPTION]... PATTERNS [FILE]...',2);const r=readIn(c,ps);if(r.e)return er(r.e,2);let re;try{re=new RegExp(pat,fl.includes('i')?'i':'')}catch{re=new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))}const m=r.t.replace(/\n$/,'').split('\n').filter(l=>re.test(l)!==fl.includes('v'));if(fl.includes('c'))return ok(m.length+'\n');return{out:m.length?m.join('\n')+'\n':'',err:'',code:m.length?0:1}};
+CMD.sort=c=>{const r=readIn(c,c.a.filter(x=>!x.startsWith('-')));if(r.e)return er(r.e);const ls=r.t.replace(/\n$/,'').split('\n').sort();if(c.a.includes('-r'))ls.reverse();return ok(ls.join('\n')+'\n')};
+CMD.watch=async c=>{let a=c.a.slice();while(a[0]&&a[0].startsWith('-')){if(a[0]==='-n')a.shift();a.shift()}const cmd=a.join(' ');const sub={vars:c.sh.vars,code:0,cap:[]};await runList(cmd,sub);return ok(`Every 2.0s: ${cmd}        si-limpia: ${fmtDate()}\n\n`+sub.cap.join('')+'\n(watch se muestra una vez; repite el comando para ver el avance)\n')};
+CMD.apt=c=>{const g=needRoot(c,'E: Could not open lock file /var/lib/dpkg/lock-frontend - open (13: Permission denied)\nE: Unable to acquire the dpkg frontend lock, are you root?');if(g)return g;const pk=c.a.filter(x=>!x.startsWith('-')&&x!=='install'&&x!=='update');if(c.a[0]==='update')return ok('Hit:1 http://es.archive.ubuntu.com/ubuntu noble InRelease\nReading package lists... Done\n');return ok('Reading package lists... Done\nBuilding dependency tree... Done\n'+pk.map(p=>`${p} is already the newest version.`).join('\n')+'\n0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n')};
+CMD['apt-get']=CMD.apt;
+CMD.df=c=>{const h=c.a.some(x=>/h/.test(x)&&x.startsWith('-'));const ps=c.a.filter(x=>!x.startsWith('-'));let ms=G.mnt;if(ps.length)ms=ps.map(p=>where(norm(p)).m);
+ const rows=[['Filesystem','Size','Used','Avail','Use%','Mounted on']];
+ for(const m of ms){const f=fsOf(m.dev);const size=dgb(m.dev)*(f?.type==='ext4'?0.95:1);const used=f?.used||Math.max(0.0001,ser(f?.tree||'').length/1e9);const name=m.dev.startsWith('lv:')?'/dev/mapper/'+dname(m.dev):dpath(m.dev);const fmt=x=>h?hsz(x):String(Math.round(x*1048576));rows.push([name,fmt(size),fmt(used),fmt(Math.max(0,size-used)),Math.ceil(used/size*100)+'%',m.p])}
+ return ok(table(rows,'',[1,2,3,4]))};
+CMD.blkid=c=>{const ids=c.a.length?c.a.map(rdev).filter(Boolean):allDevs();return ok(ids.map(id=>{const t=fstype(id);if(!t)return'';const f=fsOf(id);const u=G.luks[id]?.uuid||f?.uuid||G.sup[id]?.uuid||'a1b2c3d4';return`${dpath(id).replace(/^\/dev\/([^/]+)\/(.+)$/,(x)=>id.startsWith('lv:')?'/dev/mapper/'+dname(id):x)}: ${f?.label&&!G.luks[id]?`LABEL="${f.label}" `:''}UUID="${u}" TYPE="${t}"`}).filter(Boolean).join('\n')+'\n')};
+CMD.lsblk=lsblkCmd;
+CMD.mount=c=>{
+ const a=c.a.slice();let ro=false;const ps=[];for(let i=0;i<a.length;i++){if(a[i]==='-o'){if(/\bro\b/.test(a[++i]))ro=true}else if(a[i]==='-t')i++;else if(a[i].startsWith('-')){if(a[i].includes('r'))ro=true}else ps.push(a[i])}
+ if(!ps.length)return ok(G.mnt.map(m=>`${m.dev.startsWith('lv:')?'/dev/mapper/'+dname(m.dev):dpath(m.dev)} on ${m.p} type ${fsOf(m.dev)?.type||'ext4'} (${m.ro?'ro':'rw'},relatime)`).join('\n')+'\nproc on /proc type proc (rw,nosuid,nodev,noexec,relatime)\n');
+ const g=needRoot(c,'mount: only root can do that');if(g)return g;
+ if(ps.length<2)return er(`mount: ${ps[0]}: can't find in /etc/fstab.`,1);
+ const id=rdev(ps[0]);const point=norm(ps[1]);
+ if(!id)return er(`mount: ${point}: special device ${ps[0]} does not exist.`,32);
+ const pn=getN(point);if(!pn||!pn.d)return er(`mount: ${point}: mount point does not exist.`,32);
+ if(mountOf(id))return er(`mount: ${point}: ${ps[0]} already mounted on ${mountOf(id).p}.`,32);
+ if(G.mnt.some(m=>m.p===point))return er(`mount: ${point}: ${ps[0]} already mounted or mount point busy.`,32);
+ if(G.luks[id])return er(`mount: ${point}: unknown filesystem type 'crypto_LUKS'.`,32);
+ if(G.sup[id])return er(`mount: ${point}: unknown filesystem type 'linux_raid_member'.`,32);
+ if(G.pv[id]!==undefined)return er(`mount: ${point}: unknown filesystem type 'LVM2_member'.`,32);
+ if(!fsOf(id))return er(`mount: ${point}: wrong fs type, bad option, bad superblock on ${ps[0]}, missing codepage or helper program, or other error.\n       dmesg(1) may have more information after failed mount system call.`,32);
+ G.mnt.push({dev:id,p:point,ro});ev('mount',{dev:id,p:point,fk:fsKey(id)});return ok()};
+CMD.umount=c=>{const g=needRoot(c,'umount: only root can do that');if(g)return g;let err='';
+ for(const p of c.a.filter(x=>!x.startsWith('-'))){const id=rdev(p);const abs=norm(p);const m=G.mnt.find(m=>m.p===abs||(id&&m.dev===id));
+  if(!m){err+=`umount: ${p}: not mounted.\n`;continue}if(m.p==='/'||m.p==='/boot'){err+=`umount: ${m.p}: target is busy.\n`;continue}
+  if(G.cwd===m.p||G.cwd.startsWith(m.p+'/')){err+=`umount: ${m.p}: target is busy.\n`;continue}
+  if(G.mnt.some(x=>x.p.startsWith(m.p+'/'))){err+=`umount: ${m.p}: target is busy.\n`;continue}
+  G.mnt=G.mnt.filter(x=>x!==m);ev('umount',{dev:m.dev,p:m.p})}
+ return err?er(err,32):ok()};
+CMD.wipefs=c=>{const g=needRoot(c,'wipefs: error: /dev/x: probing initialization failed: Permission denied');if(g)return g;const ps=c.a.filter(x=>!x.startsWith('-'));let out='';for(const p of ps){const id=rdev(p);if(!id)return er(`wipefs: error: ${p}: probing initialization failed: No such file or directory`);const u=inUse(id);if(u)return er(`wipefs: error: ${p}: probing initialization failed: Device or resource busy`);if(c.a.some(x=>/^-\w*a/.test(x))){destr([id],'wipe');delete G.sup[id];delete G.luks[id];delete G.fs[id];delete G.fs['luks:'+id];out+=`${p}: signatures erased\n`}}return ok(out)};
+async function yn(q){const r=await ask(q);return r!==null&&/^y/i.test(r.trim())}
+CMD['mkfs.ext4']=async c=>{
+ const g=needRoot(c,`mke2fs 1.47.0 (5-Feb-2023)\nmkfs.ext4: Permission denied while trying to determine filesystem size`);if(g)return g;
+ let label='',force=false;const ps=[];for(let i=0;i<c.a.length;i++){const t=c.a[i];if(t==='-L')label=c.a[++i]||'';else if(t.startsWith('-L')&&t.length>2)label=t.slice(2);else if(t==='-F'||t==='-q')force=true;else if(t==='-t'||t==='-T'||t==='-m'||t==='-b')i++;else if(!t.startsWith('-'))ps.push(t)}
+ const p=ps[0];if(!p)return er('Usage: mkfs.ext4 [-L volume-label] device');
+ const id=rdev(p);if(!id)return er(`mke2fs 1.47.0 (5-Feb-2023)\nThe file ${p} does not exist and no size was specified.`);
+ if(mountOf(id))return er(`mke2fs 1.47.0 (5-Feb-2023)\n${p} contains a ${fsOf(id).type} file system\n${p} is mounted; will not make a filesystem here!`);
+ const u=inUse(id);if(u||id==='sda'){S.warn.sys+=SYS[id]!==undefined?1:0;return er(`mke2fs 1.47.0 (5-Feb-2023)\n/dev/${dname(id)} is apparently in use by the system; will not make a filesystem here!`)}
+ let out='mke2fs 1.47.0 (5-Feb-2023)\n';
+ if(!force&&(fsOf(id)||G.luks[id])){tw(out);out='';const t=G.luks[id]?'crypto_LUKS':fsOf(id).type;if(!await yn(`${p} contains a ${t} file system${fsOf(id)?.label?` labelled '${fsOf(id).label}'`:''}\nProceed anyway? (y,N) `))return{out:'',err:'',code:1}}
+ destr([id],'mkfs');
+ delete G.luks[id];const k=fsKey(id);const sz=dgb(id);const blocks=Math.round(sz*262144);const u2=uid();
+ G.fs[k]={type:'ext4',label,uuid:u2,tree:Object.assign(D(),{c:{'lost+found':D('root',{pv:1})}}),used:0.0001};
+ ev('mkfs',{dev:id,fk:k,label});
+ return ok(out+`Discarding device blocks: done\nCreating filesystem with ${blocks} 4k blocks and ${Math.round(blocks/4)} inodes\nFilesystem UUID: ${u2}\nSuperblock backups stored on blocks:\n\t32768, 98304, 163840, 229376\n\nAllocating group tables: done\nWriting inode tables: done\nCreating journal (16384 blocks): done\nWriting superblocks and filesystem accounting information: done\n\n`)};
+CMD.mkfs=c=>{const i=c.a.indexOf('-t');if(i>=0&&c.a[i+1]==='ext4'){const a=c.a.slice();a.splice(i,2);return CMD['mkfs.ext4']({...c,a})}const t=c.a.find(x=>x.startsWith('-t'));return er(`mkfs: usa mkfs.ext4 (el simulador solo tiene ext4)`)};
+['mkfs.xfs','mkfs.vfat','mkfs.ext3','mkfs.btrfs'].forEach(k=>CMD[k]=()=>er(`${k}: en este examen se usa ext4 (mkfs.ext4)`));
+
+/* mdadm */
+CMD.mdadm=async c=>{
+ const g=needRoot(c,'mdadm: must be super-user to perform this action');if(g)return g;mdTick();
+ const a=c.a;let mode=null,dev=null,level=null,n=null;const pos=[];const ops=[];let curOp=null;
+ for(let i=0;i<a.length;i++){let t=a[i];let v=null;if(t.startsWith('--')&&t.includes('=')){[t,v]=[t.slice(0,t.indexOf('=')),t.slice(t.indexOf('=')+1)]}
+  const nx=()=>v!==null?v:a[++i];
+  if(t==='--create'||t==='-C'){mode='create';if(a[i+1]&&!a[i+1].startsWith('-'))dev=a[++i]}
+  else if(t==='--level'||t==='-l')level=nx();else if(/^-l\w+$/.test(t))level=t.slice(2);
+  else if(t==='--raid-devices'||t==='-n')n=+nx();else if(/^-n\d+$/.test(t))n=+t.slice(2);
+  else if(t==='--detail'||t==='-D')mode='detail';else if(t==='--examine'||t==='-E')mode='examine';
+  else if(t==='--zero-superblock')mode='zero';else if(t==='--stop'||t==='-S')mode='stop';
+  else if(t==='--assemble'||t==='-A')mode='assemble';else if(t==='--scan'||t==='-s'){pos.push('--scan')}
+  else if(['--fail','-f','--remove','-r','--add','-a','--re-add','--set-faulty'].includes(t)&&mode!=='create'){curOp={op:{'-f':'fail','--fail':'fail','--set-faulty':'fail','-r':'remove','--remove':'remove','-a':'add','--add':'add','--re-add':'readd'}[t],devs:[]};ops.push(curOp)}
+  else if(t==='--manage'||t==='--run'||t==='-R'||t==='--force'||t==='--verbose'||t==='-v'||t.startsWith('--metadata')||t.startsWith('--chunk')||t==='-e'||t==='-c'){if(t==='-e'||t==='-c')i++}
+  else if(t.startsWith('-'))return er(`mdadm: unrecognised option '${t}'`,2);
+  else{if(curOp)curOp.devs.push(t);else pos.push(t)}}
+ if(!mode&&ops.length)mode='manage';
+ if(mode==='create'){
+  if(!dev)return er('mdadm: an md device must be given in this mode',2);
+  const mn=basen(norm(dev));if(!/^md\d+$/.test(mn))return er(`mdadm: ${dev} is an invalid name for an md device.`);
+  if(G.md[mn])return er(`mdadm: ${dev} is already in use.`);
+  if(level===null)return er('mdadm: a RAID level is needed to create an array.');
+  const L=String(level).replace(/^raid/,'');if(!['0','1','5','6','10'].includes(L))return er(`mdadm: invalid raid level: ${level}`);
+  if(!n)return er('mdadm: no raid-devices specified.');
+  if(pos.length!==n)return er(`mdadm: You have listed ${pos.length} devices (${pos.join(' ')}) but have specified ${n} raid-devices.`);
+  if(L==='5'&&n<3||L==='10'&&n<4||L==='1'&&n<2)return er(`mdadm: at least ${L==='5'?3:L==='10'?4:2} raid-devices needed for level ${L}`);
+  const ids=[];for(const p of pos){const id=rdev(p);if(!id)return er(`mdadm: cannot open ${p}: No such file or directory`);const u=inUse(id);if(u)return er(`mdadm: cannot open ${p}: Device or resource busy`);ids.push(id)}
+  if(new Set(ids).size!==ids.length)return er('mdadm: device listed twice');
+  const warns=ids.filter(id=>G.sup[id]||fsOf(id)||G.luks[id]);
+  if(warns.length){tw('mdadm: Note: this array has metadata at the start and\n    may not be suitable as a boot device.\n');for(const id of warns)tw(G.sup[id]?`mdadm: /dev/${dname(id)} appears to be part of a raid array:\n       level=raid5 devices=3 ctime=${fmtDate()}\n`:`mdadm: /dev/${dname(id)} appears to contain an ${G.luks[id]?'crypto_LUKS':'ext2fs'} file system\n`);if(!await yn('Continue creating array? '))return er('mdadm: create aborted.')}
+  destr(ids,'mdcreate');
+  ids.forEach(id=>{G.sup[id]={md:mn,uuid:uid()};delete G.fs[id];delete G.luks[id]});
+  const lv=+L;G.md[mn]={level:lv,n,disks:ids.slice(),mem:ids.map((d,i)=>({d,i,slot:i,st:lv===0?'act':'sync'})),until:lv===0?0:Date.now()+9000,dur:9000,op:'resync',created:fmtDate()};
+  delete G.fs['md:'+mn];ev('mdCreate',{n:mn,level:lv,ids});
+  return ok(`mdadm: Defaulting to version 1.2 metadata\nmdadm: array /dev/${mn} started.\n`)}
+ if(mode==='detail'){const p=pos[0]||dev;if(!p)return er('mdadm: No devices given.');const m=G.md[basen(norm(p))];if(!m)return er(`mdadm: cannot open ${p}: No such file or directory`);const mn=basen(norm(p));
+  const act=m.mem.filter(x=>x.st==='act'||x.st==='sync').length,fail=m.mem.filter(x=>x.st==='F').length,spare=m.mem.filter(x=>x.st==='rec'||x.st==='S').length;
+  let state='clean';if(act<m.n)state+=', degraded';if(m.until&&m.op==='recovery')state+=', recovering';if(m.until&&m.op==='resync')state+=', resyncing';
+  const sz=mdSize(m);const pct=m.until?Math.floor((1-(m.until-Date.now())/m.dur)*100):null;
+  let o=`/dev/${mn}:\n           Version : 1.2\n     Creation Time : ${m.created}\n        Raid Level : raid${m.level}\n        Array Size : ${Math.round(sz*1048576)} (${sz.toFixed(2)} GiB ${(sz*1.0737).toFixed(2)} GB)\n     Used Dev Size : ${Math.round(sz/(m.n-1||1)*1048576)}\n      Raid Devices : ${m.n}\n     Total Devices : ${m.mem.length}\n       Persistence : Superblock is persistent\n\n             State : ${state}\n    Active Devices : ${act}\n   Working Devices : ${act+spare}\n    Failed Devices : ${fail}\n     Spare Devices : ${spare}\n\n            Layout : left-symmetric\n        Chunk Size : 512K\n`;
+  if(pct!==null)o+=`\n    ${m.op==='recovery'?'Rebuild':'Resync'} Status : ${pct}% complete\n`;
+  o+=`\n              Name : si-limpia:${mn.slice(2)}  (local to host si-limpia)\n            Events : ${20+S.seq%50}\n\n    Number   Major   Minor   RaidDevice State\n`;
+  const rows=[];for(let s=0;s<m.n;s++){const x=m.mem.find(y=>y.slot===s&&y.st!=='F');if(x)rows.push(`       ${x.i}       8       ${String(majmin(x.d).split(':')[1]).padStart(3)}        ${s}      ${x.st==='rec'?'spare rebuilding':'active sync'}   /dev/${dname(x.d)}`);else rows.push(`       -       0        0        ${s}      removed`)}
+  m.mem.filter(x=>x.st==='F').forEach(x=>rows.push(`\n       ${x.i}       8       ${majmin(x.d).split(':')[1]}        -      faulty   /dev/${dname(x.d)}`));
+  m.mem.filter(x=>x.st==='S').forEach(x=>rows.push(`\n       ${x.i}       8       ${majmin(x.d).split(':')[1]}        -      spare   /dev/${dname(x.d)}`));
+  if(state==='clean')ev('mdClean',{n:mn});ev('mdDetail',{n:mn,state});
+  return ok(o+rows.join('\n')+'\n')}
+ if(mode==='examine'){const id=rdev(pos[0]);if(!id)return er(`mdadm: cannot open ${pos[0]}: No such file or directory`);if(!G.sup[id])return er(`mdadm: No md superblock detected on ${pos[0]}.`);return ok(`${pos[0]}:\n          Magic : a92b4efc\n        Version : 1.2\n     Array UUID : ${G.sup[id].uuid}\n           Name : si-limpia:${G.sup[id].md.slice(2)}\n     Raid Level : raid5\n   Raid Devices : 3\n`)}
+ if(mode==='zero'){let out='',err='';for(const p of pos){const id=rdev(p);if(!id){err+=`mdadm: Couldn't open ${p} for write - not zeroing\n`;continue}const mm=memberOf(id);if(mm){err+=`mdadm: Couldn't open ${p} for write - not zeroing\n`;continue}if(!G.sup[id]){err+=`mdadm: Unrecognised md component device - ${p}\n`;continue}destr([id],'zero');delete G.sup[id];ev('mdZero',{d:id})}return{out,err,code:err?1:0}}
+ if(mode==='stop'){const p=pos[0];const mn=p&&basen(norm(p));if(!G.md[mn])return er(`mdadm: error opening ${p}: No such file or directory`);if(mountOf('md:'+mn))return er(`mdadm: Cannot get exclusive access to /dev/${mn}:Perhaps a running process, mounted filesystem or active volume group?`);if(G.pv['md:'+mn]!==undefined||Object.values(G.crypt).some(x=>x.dev==='md:'+mn))return er(`mdadm: Cannot get exclusive access to /dev/${mn}`);G.stopped=G.stopped||{};G.stopped[mn]=G.md[mn];delete G.md[mn];ev('mdStop',{n:mn});return ok(`mdadm: stopped /dev/${mn}\n`)}
+ if(mode==='assemble'){const st=G.stopped||{};const ks=Object.keys(st);if(!ks.length)return er('mdadm: No arrays found in config file or automatically');let o='';for(const k of ks){if(st[k].mem.every(x=>G.sup[x.d]?.md===k)){G.md[k]=st[k];delete st[k];o+=`mdadm: /dev/${k} has been started with ${G.md[k].mem.length} drives.\n`}}return ok(o)}
+ if(mode==='manage'){const p=pos[0];if(!p)return er('mdadm: No devices given.');const mn=basen(norm(p));const m=G.md[mn];if(!m)return er(`mdadm: error opening ${p}: No such file or directory`);let out='',err='';
+  for(const o of ops)for(const dp of o.devs){
+   const id=rdev(dp);const x=id&&m.mem.find(y=>y.d===id);
+   if(o.op==='fail'){if(!x){err+=`mdadm: set device faulty failed for ${dp}:  No such device\n`;continue}x.st='F';if(m.until&&m.op==='recovery'&&x.st==='rec')m.until=0;out+=`mdadm: set ${dp} faulty in /dev/${mn}\n`;ev('mdFail',{d:id})}
+   else if(o.op==='remove'){if(!x){err+=`mdadm: hot remove failed for ${dp}: No such device or address\n`;continue}if(x.st!=='F'&&x.st!=='S'){err+=`mdadm: hot remove failed for ${dp}: Device or resource busy\n`;continue}m.mem=m.mem.filter(y=>y!==x);out+=`mdadm: hot removed ${dp} from /dev/${mn}\n`;ev('mdRemove',{d:id})}
+   else{if(!id){err+=`mdadm: ${dp} does not appear to be an md device\n`;continue}if(x){err+=`mdadm: Cannot open ${dp}: Device or resource busy\n`;continue}const u=inUse(id);if(u){err+=`mdadm: Cannot open ${dp}: Device or resource busy\n`;continue}
+    if(G.sup[id]&&o.op==='add'){err+=`mdadm: ${dp} reports being an active member for /dev/${mn}, but a --re-add fails.\nmdadm: not performing --add as that would convert ${dp} in to a spare.\nmdadm: To make this a spare, use "mdadm --zero-superblock ${dp}" first.\n`;continue}
+    if(o.op==='readd'){err+=`mdadm: --re-add for ${dp} to /dev/${mn} is not possible\n`;continue}
+    destr([id],'mdadd');G.sup[id]={md:mn,uuid:uid()};delete G.fs[id];
+    const used=new Set(m.mem.filter(y=>y.st!=='F'&&y.st!=='S').map(y=>y.slot));let slot=-1;for(let s=0;s<m.n;s++)if(!used.has(s)){slot=s;break}
+    const idx=Math.max(...m.mem.map(y=>y.i),m.n-1)+1;
+    if(slot<0){m.mem.push({d:id,i:idx,slot:-1,st:'S'})}else{m.mem.push({d:id,i:idx,slot,st:'rec'});m.until=Date.now()+12000;m.dur=12000;m.op='recovery'}
+    if(!m.disks.includes(id))m.disks.push(id);
+    out+=`mdadm: added ${dp}\n`;ev('mdAdd',{d:id})}}
+  return{out,err,code:err?1:0}}
+ return er('Usage: mdadm --help\n  for help',2)};
+
+/* cryptsetup */
+CMD.cryptsetup=async c=>{
+ const g=needRoot(c,'Cannot initialize device-mapper. Is dm_mod kernel module loaded?\nCannot use device /dev/x, name is invalid or still in use.');if(g)return g;
+ const a=c.a.filter(x=>!x.startsWith('-')&&!/^luks2?$/.test(x));const act=a[0];
+ const fl=c.a.filter(x=>x.startsWith('-'));
+ if(act==='luksFormat'){const p=a[1];const id=rdev(p);if(!id)return er(`Device ${p} does not exist or access denied.`);if(inUse(id))return er(`Cannot format device ${p} in use.`);
+  tw(`\nWARNING!\n========\nThis will overwrite data on ${p} irrevocably.\n\n`);const y=await ask('Are you sure? (Type \'yes\' in capital letters): ');if(y!=='YES')return er('Operation aborted.');
+  const p1=await ask(`Enter passphrase for ${p}: `,true);if(p1===null)return er('Operation aborted.');const p2=await ask('Verify passphrase: ',true);if(p1!==p2)return er('Passphrases do not match.',2);if(!p1)return er('Passphrase too short.',2);
+  destr([id],'luks');delete G.fs[id];delete G.fs['luks:'+id];delete G.sup[id];G.luks[id]={pass:p1,uuid:uid()};ev('luksFormat',{d:id,pass:p1});return ok()}
+ if(act==='open'||act==='luksOpen'){const p=a[1],nm=a[2];const id=rdev(p);if(!id)return er(`Device ${p} does not exist or access denied.`);if(!G.luks[id])return er(`Device ${p} is not a valid LUKS device.`);if(!nm)return er('Command requires device and mapped name as arguments.');if(G.crypt[nm])return er(`Device ${nm} already exists.`,5);if(Object.values(G.crypt).some(x=>x.dev===id))return er(`Cannot use device ${p} which is in use (already mapped or mounted).`,5);
+  for(let k=0;k<3;k++){const pw=await ask(`Enter passphrase for ${p}: `,true);if(pw===null)return er('Operation aborted.');if(pw===G.luks[id].pass){G.crypt[nm]={dev:id};ev('cryptOpen',{d:id,nm});return ok()}tw('No key available with this passphrase.\n','er')}
+  return er('',2)}
+ if(act==='close'||act==='luksClose'){const nm=a[1]?basen(a[1]):null;if(!G.crypt[nm])return er(`Device ${a[1]} is not active.`,4);if(mountOf('crypt:'+nm))return er(`Device ${nm} is still in use.`,5);if(G.pv['crypt:'+nm]!==undefined)return er(`Device ${nm} is still in use.`,5);const d=G.crypt[nm].dev;delete G.crypt[nm];ev('cryptClose',{d,nm});return ok()}
+ if(act==='status'){const nm=a[1]?basen(a[1]):null;const x=G.crypt[nm];if(!x)return er(`/dev/mapper/${nm} is inactive.`,4);return ok(`/dev/mapper/${nm} is active${mountOf('crypt:'+nm)?' and is in use':''}.\n  type:    LUKS2\n  cipher:  aes-xts-plain64\n  keysize: 512 bits\n  key location: keyring\n  device:  /dev/${dname(x.dev)}\n  sector size:  512\n  offset:  32768 sectors\n  size:    ${Math.round(dgb('crypt:'+nm)*2097152)} sectors\n  mode:    read/write\n`)}
+ if(act==='luksDump'){const id=rdev(a[1]);if(!id||!G.luks[id])return er(`Device ${a[1]} is not a valid LUKS device.`);return ok(`LUKS header information\nVersion:       \t2\nEpoch:         \t3\nMetadata area: \t16384 [bytes]\nUUID:          \t${G.luks[id].uuid}\nLabel:         \t(no label)\n\nData segments:\n  0: crypt\n\toffset: 16777216 [bytes]\n\tcipher: aes-xts-plain64\n\tsector: 512 [bytes]\n\nKeyslots:\n  0: luks2\n\tKey:        512 bits\n\tPBKDF:      argon2id\n`)}
+ if(act==='isLuks'){const id=rdev(a[1]);return{out:'',err:'',code:id&&G.luks[id]?0:1}}
+ return er(`Unknown action.`,1)};
+
+/* LVM */
+const lvmErr=c=>needRoot(c,'  WARNING: Running as a non-root user. Functionality may be unavailable.\n  /run/lock/lvm/P_global:aux: open failed: Permission denied');
+function lvRef(p){if(!p)return null;let s=p.replace(/^\/dev\/mapper\//,'').replace(/^\/dev\//,'');if(!s.includes('/')){const k=Object.keys(G.lv).find(k=>dname('lv:'+k)===s);return k||null}return G.lv[s]?s:null}
+function pvsCmd(c){const g=lvmErr(c);if(g)return g;const rows=[['PV','VG','Fmt','Attr','PSize','PFree']];for(const[p,vg]of Object.entries(G.pv)){rows.push([dpath(p),vg||'','lvm2',vg?'a--':'---',lvg(pvSize(p)),lvg(pvSize(p)-pvUsed(p)).replace('0.00g','0 ')])}return ok(table(rows))}
+CMD.pvs=pvsCmd;
+CMD.vgs=c=>{const g=lvmErr(c);if(g)return g;const rows=[['VG','#PV','#LV','#SN','Attr','VSize','VFree']];for(const v of Object.keys(G.vg)){const lvs=vgLvs(v);rows.push([v,vgPvs(v).length,lvs.filter(k=>!G.lv[k].origin).length,lvs.filter(k=>G.lv[k].origin).length,'wz--n-',lvg(vgSize(v)),vgFree(v)<0.001?'0 ':lvg(vgFree(v))])}return ok(table(rows,'  ',[1,2,3,5,6]))};
+CMD.lvs=c=>{const g=lvmErr(c);if(g)return g;const rows=[['LV','VG','Attr','LSize','Pool','Origin','Data%']];for(const[k,l]of Object.entries(G.lv)){const[v,n]=k.split('/');const hasSnap=Object.values(G.lv).some(x=>x.origin===k);const open=mountOf('lv:'+k)?'o':'-';const attr=l.origin?`swi-${l.act?'a':'-'}-s---`:`${hasSnap?'o':'-'}wi-${l.act?'a':'-'}${open}${hasSnap?'s':'-'}---`;rows.push([n,v,attr,lvg(l.size),'',l.origin?l.origin.split('/')[1]:'',l.origin?'0.42':''])}return ok(table(rows))};
+CMD.vgdisplay=c=>{const g=lvmErr(c);if(g)return g;const vs=c.a.filter(x=>!x.startsWith('-'));const list=vs.length?vs:Object.keys(G.vg);let o='';for(const v of list){if(!G.vg[v])return er(`  Volume group "${v}" not found`,5);const fe=Math.round(vgFree(v)*256),te=Math.round(vgSize(v)*256);o+=`  --- Volume group ---\n  VG Name               ${v}\n  Format                lvm2\n  VG Status             resizable\n  Cur LV                ${vgLvs(v).length}\n  Open LV               ${vgLvs(v).filter(k=>mountOf('lv:'+k)).length}\n  Cur PV                ${vgPvs(v).length}\n  VG Size               ${vgSize(v).toFixed(2)} GiB\n  PE Size               4.00 MiB\n  Total PE              ${te}\n  Alloc PE / Size       ${te-fe} / ${(vgSize(v)-vgFree(v)).toFixed(2)} GiB\n  Free  PE / Size       ${fe} / ${vgFree(v).toFixed(2)} GiB\n\n`}return ok(o)};
+CMD.lvdisplay=c=>{const g=lvmErr(c);if(g)return g;let o='';for(const[k,l]of Object.entries(G.lv)){o+=`  --- Logical volume ---\n  LV Path                /dev/${k}\n  LV Name                ${k.split('/')[1]}\n  VG Name                ${k.split('/')[0]}\n  LV ${l.origin?'snapshot status     active destination for '+l.origin.split('/')[1]:'Status              '+(l.act?'available':'NOT available')}\n  LV Size                ${l.size.toFixed(2)} GiB\n\n`}return ok(o)};
+CMD.pvdisplay=c=>pvsCmd(c);
+async function mkPv(id,p,c){if(G.pv[id]!==undefined)return null;const u=inUse(id);if(u)return`  Cannot use ${p}: device is ${u==='mounted'?'mounted':'partitioned or in use'}`;if(fsOf(id)||G.luks[id]||G.sup[id]){const t=G.luks[id]?'crypto_LUKS':G.sup[id]?'linux_raid_member':'ext4';if(!await yn(`WARNING: ${t} signature detected on ${p} at offset 1080. Wipe it? [y/n]: `))return`  Aborted wiping of ${t}.\n  1 existing signature left on the device.`;tw(`  Wiping ${t} signature on ${p}.\n`)}destr([id],'pv');delete G.fs[id];delete G.luks[id];delete G.sup[id];G.pv[id]=null;ev('pvcreate',{d:id});tw(`  Physical volume "${p}" successfully created.\n`);return null}
+CMD.pvcreate=async c=>{const g=lvmErr(c);if(g)return g;let err='';for(const p of c.a.filter(x=>!x.startsWith('-'))){const id=rdev(p);if(!id){err+=`  No device found for ${p}.\n`;continue}if(G.pv[id]!==undefined){err+=G.pv[id]?`  Can't initialize physical volume "${p}" of volume group "${G.pv[id]}" without -ff\n`:'';if(!G.pv[id])tw(`  Physical volume "${p}" successfully created.\n`);continue}const e=await mkPv(id,p,c);if(e)err+=e+'\n'}return err?er(err,5):ok()};
+CMD.pvremove=c=>{const g=lvmErr(c);if(g)return g;let out='',err='';for(const p of c.a.filter(x=>!x.startsWith('-'))){const id=rdev(p);if(!id||G.pv[id]===undefined){err+=`  No PV found on device ${p}.\n`;continue}if(G.pv[id]){err+=`  PV ${p} is used by VG ${G.pv[id]} so please use vgreduce first.\n  (If you are certain you need pvremove, then confirm by using --force twice.)\n`;continue}delete G.pv[id];ev('pvremove',{d:id});out+=`  Labels on physical volume "${p}" successfully wiped.\n`}return{out,err,code:err?5:0}};
+CMD.vgcreate=async c=>{const g=lvmErr(c);if(g)return g;const ps=c.a.filter(x=>!x.startsWith('-'));const v=ps.shift();if(!v||!ps.length)return er('  No command with matching syntax recognised.',3);if(G.vg[v])return er(`  /dev/${v}: already exists in filesystem\n  Run \`vgcreate --help' for more information.`,5);
+ for(const p of ps){const id=rdev(p);if(!id)return er(`  No device found for ${p}.`,5);if(G.pv[id])return er(`  Physical volume '${p}' is already in volume group '${G.pv[id]}'`,5);const e=await mkPv(id,p,c);if(e)return er(e,5)}
+ G.vg[v]={};ps.forEach(p=>G.pv[rdev(p)]=v);ev('vgcreate',{v,ids:ps.map(rdev)});return ok(`  Volume group "${v}" successfully created\n`)};
+CMD.vgextend=async c=>{const g=lvmErr(c);if(g)return g;const ps=c.a.filter(x=>!x.startsWith('-'));const v=ps.shift();if(!G.vg[v])return er(`  Volume group "${v}" not found\n  Cannot process volume group ${v}`,5);
+ for(const p of ps){const id=rdev(p);if(!id)return er(`  No device found for ${p}.`,5);if(G.pv[id])return er(`  Physical volume '${p}' is already in volume group '${G.pv[id]}'`,5);const e=await mkPv(id,p,c);if(e)return er(e,5);G.pv[id]=v;ev('vgextend',{v,d:id})}
+ return ok(`  Volume group "${v}" successfully extended\n`)};
+CMD.vgreduce=c=>{const g=lvmErr(c);if(g)return g;const ps=c.a.filter(x=>!x.startsWith('-'));const v=ps.shift();if(!G.vg[v])return er(`  Volume group "${v}" not found`,5);let out='',err='';
+ for(const p of ps){const id=rdev(p);if(!id||G.pv[id]!==v){err+=`  Physical Volume "${p}" not found in Volume Group "${v}".\n`;continue}if(pvUsed(id)>0){err+=`  Physical volume "${p}" still in use\n`;continue}if(vgPvs(v).length===1){err+=`  Can't remove final physical volume "${p}" from volume group "${v}"\n`;continue}G.pv[id]=null;ev('vgreduce',{v,d:id});out+=`  Removed "${p}" from volume group "${v}"\n`}
+ return{out,err,code:err?5:0}};
+CMD.vgchange=c=>{const g=lvmErr(c);if(g)return g;let a=c.a.join(' ');const m=/-a\s*([ny])|--activate[ =]([ny])/.exec(a);const vs=c.a.filter(x=>!x.startsWith('-')&&!/^[ny]$/.test(x));if(!m)return er('  No command with matching syntax recognised.',3);const on=(m[1]||m[2])==='y';let out='';
+ for(const v of vs.length?vs:Object.keys(G.vg)){if(!G.vg[v])return er(`  Volume group "${v}" not found`,5);const lvs=vgLvs(v);if(!on){const busy=lvs.filter(k=>mountOf('lv:'+k));if(busy.length)return er(`  Logical volume ${busy[0]} contains a filesystem in use.\n  Can't deactivate volume group "${v}" with ${busy.length} open logical volume(s)`,5)}lvs.forEach(k=>G.lv[k].act=on);ev('vgchange',{v,on});out+=`  ${on?lvs.length:0} logical volume(s) in volume group "${v}" now active\n`}
+ return ok(out)};
+CMD.lvcreate=c=>{const g=lvmErr(c);if(g)return g;const a=c.a;let size=null,ext=null,snap=false,name=null;const pos=[];
+ for(let i=0;i<a.length;i++){let t=a[i],v=null;if(t.startsWith('--')&&t.includes('=')){v=t.slice(t.indexOf('=')+1);t=t.slice(0,t.indexOf('='))}const nx=()=>v!==null?v:a[++i];
+  if(t==='-L'||t==='--size')size=nx();else if(/^-L.+/.test(t))size=t.slice(2);else if(t==='-l'||t==='--extents')ext=nx();else if(/^-l.+/.test(t))ext=t.slice(2);
+  else if(t==='-s'||t==='--snapshot')snap=true;else if(t==='-n'||t==='--name')name=nx();else if(/^-n.+/.test(t))name=t.slice(2);
+  else if(t==='-y'||t==='--yes'||t==='-W'||t==='-Z'){if(t==='-W'||t==='-Z')i++}
+  else if(/^-[sn]+$/.test(t)){if(t.includes('s'))snap=true;if(t.endsWith('n'))name=a[++i]}
+  else if(t.startsWith('-'))return er(`lvcreate: unrecognized option '${t}'`,3);else pos.push(t)}
+ const tgt=pos[0];if(!tgt)return er('  Please specify a logical volume path.',3);
+ let vg,origin=null;if(snap){origin=lvRef(tgt);if(!origin)return er(`  Failed to find LV ${tgt}`,5);vg=origin.split('/')[0];if(G.lv[origin].origin)return er('  Snapshots of snapshots are not supported.',5)}else{vg=tgt.replace(/^\/dev\//,'').split('/')[0];if(!G.vg[vg])return er(`  Volume group "${vg}" not found\n  Cannot process volume group ${vg}`,5)}
+ if(!name)name=snap?'lvol0':'lvol0';if(G.lv[vg+'/'+name])return er(`  Logical Volume "${name}" already exists in volume group "${vg}"`,5);
+ let gb;if(size){const m=/^(\d+(?:[.,]\d+)?)([kKmMgGtT]?)/.exec(size);if(!m)return er(`  Invalid argument for --size: ${size}`,3);gb=parseFloat(m[1].replace(',','.'))*({k:1/1048576,m:1/1024,g:1,t:1024,'':1/1024}[m[2].toLowerCase()]);}
+ else if(ext){const m=/^(\d+)(%(FREE|VG|PVS))?$/i.exec(ext);if(!m)return er(`  Invalid argument for --extents: ${ext}`,3);gb=m[2]?(m[3].toUpperCase()==='FREE'?vgFree(vg):vgSize(vg))*(+m[1])/100:(+m[1])*4/1024}
+ else return er('  Please specify either size or extents.',3);
+ gb=Math.floor(gb*256+1e-9)/256;
+ if(gb<=0)return er('  Size must be positive.',3);
+ if(gb>vgFree(vg)+1e-6)return er(`  Volume group "${vg}" has insufficient free space (${Math.round(vgFree(vg)*256)} extents): ${Math.round(gb*256)} required.`,5);
+ let need=gb;const alloc=[];for(const p of vgPvs(vg)){const f=pvSize(p)-pvUsed(p);if(f<=1e-6)continue;const t=Math.min(f,need);alloc.push({pv:p,gb:t});need-=t;if(need<=1e-6)break}
+ const k=vg+'/'+name;G.lv[k]={size:gb,alloc,act:true};
+ if(snap){G.lv[k].origin=origin;G.fs['lv:'+k]=clone(G.fs['lv:'+origin]);ev('lvSnap',{k,origin,gb})}else ev('lvcreate',{k,gb});
+ return ok(`  Logical volume "${name}" created.\n`)};
+CMD.lvremove=async c=>{const g=lvmErr(c);if(g)return g;const y=c.a.some(x=>/^-(y|f|ff)$|^--yes$|^--force$/.test(x));let out='',err='';
+ for(const p of c.a.filter(x=>!x.startsWith('-'))){const k=lvRef(p);if(!k){err+=`  Failed to find logical volume "${p}"\n`;continue}if(mountOf('lv:'+k)){err+=`  Logical volume ${k} contains a filesystem in use.\n`;continue}if(Object.values(G.lv).some(x=>x.origin===k)){err+=`  Logical volume ${k} has dependent snapshots.\n`;continue}
+  if(!y&&!await yn(`Do you really want to remove active logical volume ${k}? [y/n]: `)){err+=`  Logical volume ${k} not removed.\n`;continue}
+  const was=G.lv[k];delete G.lv[k];delete G.fs['lv:'+k];ev('lvremove',{k,snap:!!was.origin});out+=`  Logical volume "${k.split('/')[1]}" successfully removed.\n`}
+ return{out,err,code:err?5:0}};
+CMD.vgremove=async c=>{const g=lvmErr(c);if(g)return g;const v=c.a.find(x=>!x.startsWith('-'));if(!G.vg[v])return er(`  Volume group "${v}" not found`,5);if(vgLvs(v).length)return er(`  Volume group "${v}" still contains ${vgLvs(v).length} logical volume(s). Remove them first.`,5);vgPvs(v).forEach(p=>G.pv[p]=null);delete G.vg[v];return ok(`  Volume group "${v}" successfully removed\n`)};
+
+/* fsarchiver */
+CMD.fsarchiver=c=>{const g=needRoot(c,'fsarchiver: this program must be run as root');if(g)return g;
+ const a=c.a;const op=a[0];let A=false,o=false;const pos=[];for(let i=1;i<a.length;i++){const t=a[i];if(t==='-j'||t==='-Z'||t==='-z'||t==='-e'||t==='-c'||t==='-s'||t==='-L')i++;else if(/^-[jZz]\d+$/.test(t)){}else if(t.startsWith('-')){if(t.includes('A'))A=true;if(t.includes('o'))o=true}else pos.push(t)}
+ if(op==='probe'){return ok('[======DISK======] [=============NAME==============] [====SIZE====] [MAJ] [MIN]\n'+['sda',...roles()].map(d=>`[${dname(d).padEnd(16)}] [VBOX HARDDISK                  ] [${hsz(dgb(d)).padStart(12)}] [  8] [ ${majmin(d).split(':')[1].padStart(3)}]`).join('\n')+'\n')}
+ if(op==='savefs'){const[arch,...devs]=pos;if(!arch||!devs.length)return er('fsarchiver: usage: fsarchiver savefs <archive> <device> ...');const ap=norm(arch);const dirN=getN(dirn(ap));if(!dirN||!dirN.d)return er(`oper_save.c#1027,oper_save(): cannot create archive ${arch}: No such file or directory`);
+  if(getN(ap)&&!o)return er(`oper_save.c#1068,filesystem_mount_partition(): archive ${arch} exists, use option '-o' to overwrite it`);
+  const id=rdev(devs[0]);if(!id)return er(`devinfo.c#156,get_devinfo(): cannot open ${devs[0]}: No such file or directory`);
+  const f=fsOf(id);if(!f||G.luks[id]||G.sup[id])return er(`filesys.c#196,generic_mount(): partition [${devs[0]}] has an unknown filesystem type. cannot save it.`);
+  const m=mountOf(id);if(m&&!m.ro&&!A)return er(`oper_save.c#1050,filesystem_mount_partition(): partition [${devs[0]}] is mounted read/write. please mount it read-only \n  and then try again. you can do a live backup with option -A\n  (if you are doing a live backup, consider using an LVM snapshot)`);
+  if(where(ap).m.dev===id)return er('fsarchiver: the archive cannot be written to the filesystem being saved');
+  const img={fsa:{fs:clone(f),src:id,srcPath:devs[0],date:fmtDate()}};const e=wfile(ap,img,true);if(e)return er(`oper_save.c#1027: cannot create ${arch}: ${e}`);
+  const files=countF(f.tree);ev('fsaSave',{p:ap,src:id,fk:fsKey(where(ap).m.dev)});
+  return ok(`Statistics for filesystem 0\n* files successfully processed:....regfiles=${41862+files}, directories=${5203+files%37}, symlinks=8421, hardlinks=212, specials=84\n* files with errors:...............regfiles=0, directories=0, symlinks=0, hardlinks=0, specials=0\n`)}
+ if(op==='restfs'){const arch=pos[0],spec=pos.slice(1).join(',');const an=getN(norm(arch||''));if(!an)return er(`oper_restore.c#152,oper_restore(): cannot open archive ${arch}: No such file or directory`);if(!an.x||!an.x.fsa)return er(`archio.c#285: ${arch} is not a valid fsarchiver file`);
+  const dm=/dest=([^,\s]+)/.exec(spec);if(!/id=0/.test(spec)||!dm)return er('oper_restore.c: you must specify id=0,dest=/dev/xxx');const id=rdev(dm[1]);if(!id)return er(`oper_restore.c#1171,oper_restore(): ${dm[1]} is not a valid block device`);
+  if(mountOf(id))return er(`oper_restore.c#1197: partition [${dm[1]}] is mounted, cannot restore an archive to a partition which is mounted, unmount it first`);
+  if(inUse(id)&&inUse(id)!=='mounted')return er(`oper_restore.c: cannot restore to ${dm[1]}: device is in use`);
+  if(dgb(id)<an.x.fsa.fs.used)return er(`oper_restore.c#850: the filesystem is ${an.x.fsa.fs.used} GB and the destination partition is only ${hsz(dgb(id))}: too small`);
+  destr([id],'restfs');const k=fsKey(id);G.fs[k]=clone(an.x.fsa.fs);G.fs[k].fromFsa=norm(arch);ev('fsaRest',{p:norm(arch),dest:id});
+  return ok(`Statistics for filesystem 0\n* files successfully processed:....regfiles=${41862+countF(an.x.fsa.fs.tree)}, directories=5210, symlinks=8421, hardlinks=212, specials=84\n* files with errors:...............regfiles=0, directories=0, symlinks=0, hardlinks=0, specials=0\n`)}
+ if(op==='archinfo'){const an=getN(norm(pos[0]||''));if(!an||!an.x||!an.x.fsa)return er(`cannot open archive ${pos[0]}`);ev('archinfo',{p:norm(pos[0])});const f=an.x.fsa.fs;
+  return ok(`====================== archive information ======================\nArchive type: \t\t\tfilesystems\nFilesystems count: \t\t1\nArchive id: \t\t\t6759a1c3\nArchive file format: \t\tFsArCh_002\nArchive created with: \t\t0.8.7\nArchive creation date: \t\t${an.x.fsa.date}\nArchive label: \t\t\t<none>\nMinimum fsarchiver version: \t0.6.4.0\nCompression level: \t\t8 (zstd level 8)\nEncryption algorithm: \t\tnone\n\n===================== filesystem information ====================\nFilesystem id in archive: \t0\nFilesystem format: \t\t${f.type}\nFilesystem label: \t\t${f.label||'<none>'}\nFilesystem uuid: \t\t${f.uuid}\nOriginal device: \t\t${an.x.fsa.srcPath}\nOriginal filesystem size: \t${hsz(dgb(an.x.fsa.src)||28)}\nSpace used in filesystem: \t${f.used} GB\n`)}
+ return er('fsarchiver: usage: fsarchiver <savefs|restfs|archinfo|probe> ...')};
+
+/* tar */
+CMD.tar=c=>{const a=c.a;let mode=null,z=false,v=false,f=null,gf=null,C=null;const mem=[];
+ for(let i=0;i<a.length;i++){let t=a[i];
+  if(i===0&&/^[a-zA-Z]+$/.test(t))t='-'+t;
+  if(t.startsWith('--')){let k=t,val;if(t.includes('=')){k=t.slice(0,t.indexOf('='));val=t.slice(t.indexOf('=')+1)}const get=()=>val!==undefined?val:a[++i];
+   if(k==='--create')mode='c';else if(k==='--extract'||k==='--get')mode='x';else if(k==='--list')mode='t';else if(k==='--gzip'||k==='--gunzip')z=true;else if(k==='--verbose')v=true;else if(k==='--file')f=get();else if(k==='--listed-incremental')gf=get();else if(k==='--directory')C=get();else if(['--incremental','--preserve-permissions','--same-owner','--absolute-names'].includes(k)){}else return er(`tar: unrecognized option '${k}'\nTry 'tar --help' or 'tar --usage' for more information.`,2);continue}
+  if(t.startsWith('-')&&t.length>1){for(let j=1;j<t.length;j++){const ch=t[j];const rest=t.slice(j+1);const arg=()=>{if(rest){j=t.length;return rest}return a[++i]};
+    if('cxt'.includes(ch))mode=ch;else if(ch==='z'||ch==='j'||ch==='J')z=true;else if(ch==='v')v=true;else if(ch==='f')f=arg();else if(ch==='g')gf=arg();else if(ch==='C')C=arg();else if('pPGSk'.includes(ch)){}else return er(`tar: invalid option -- '${ch}'\nTry 'tar --help' or 'tar --usage' for more information.`,2)}continue}
+  mem.push(t)}
+ if(!mode)return er("tar: You must specify one of the '-Acdtrux', '--delete' or '--test-label' options\nTry 'tar --help' or 'tar --usage' for more information.",2);
+ if(!f)return er('tar: Refusing to read archive contents from terminal (missing -f option?)\ntar: Error is not recoverable: exiting now',2);
+ const ap=norm(f);
+ if(mode==='c'){
+  if(!mem.length)return er('tar: Cowardly refusing to create an empty archive\nTry \'tar --help\' or \'tar --usage\' for more information.',2);
+  const base=C?norm(C):G.cwd;let snar=null,lvl0=true;const gp=gf?norm(gf):null;
+  if(gp&&gp!=='/dev/null'){const sn=getN(gp);if(sn&&sn.f&&sn.x&&sn.x.snar){snar=sn.x.snar;lvl0=false}else if(sn&&sn.f&&sn.x!==''){return er(`tar: ${gf}: Invalid incremental snapshot file`,2)}}
+  const T0=G.clk;const entries=[],dumps={},newDirs={};let out='',err='';
+  const walk=(n,p,abs)=>{if(abs===ap)return;if(n.d){entries.push({p:p+'/',d:1,m:n.m,o:n.o});if(gp){const names=Object.keys(n.c).filter(k=>norm(abs+'/'+k)!==ap).sort();dumps[p]=names;newDirs[p]=names}if(v)out+=p+'/\n';for(const k of Object.keys(n.c).sort())walk(n.c[k],p+'/'+k,norm(abs+'/'+k))}
+   else{const isNew=snar&&!(snar.dirs[dirn('/'+p).slice(1)]||[]).includes(basen(p));if(lvl0||n.m>snar.t||isNew){entries.push({p,x:clone(n.x),m:n.m,o:n.o,t:n.t});if(v)out+=p+'\n'}}};
+  for(const m of mem){const abs=m.startsWith('/')?norm(m):norm(base+'/'+m);if(m.startsWith('/')&&!err.includes('Removing'))err+="tar: Removing leading `/' from member names\n";const n=getN(abs);if(!n){err+=`tar: ${m}: Cannot stat: No such file or directory\n`;continue}if(!c.priv&&denied(abs)){err+=`tar: ${m}: Cannot open: Permission denied\n`;continue}walk(n,abs.slice(1)&&!m.startsWith('/')?m.replace(/\/+$/,'').replace(/^\.\//,''):abs.slice(1),abs)}
+  if(!entries.length&&err.includes('Cannot'))return{out,err:err+'tar: Exiting with failure status due to previous errors\n',code:2};
+  const e=wfile(ap,{tar:{e:entries,dumps:gp?dumps:null,z,inc:!!gp,lvl0:gp?lvl0:null}},c.priv);if(e)return{out:'',err:err+`tar: ${f}: Cannot open: ${e}\ntar: Error is not recoverable: exiting now\n`,code:2};
+  if(gp&&gp!=='/dev/null'){const e2=wfile(gp,{snar:{t:T0,dirs:newDirs}},c.priv);if(e2)err+=`tar: ${gf}: Cannot open: ${e2}\n`}
+  ev('tarC',{p:ap,g:gp,lvl0});
+  return{out,err,code:err.includes('Cannot')?2:0}}
+ const an=getN(ap);if(!an)return er(`tar: ${f}: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now`,2);
+ if(!c.priv&&denied(ap))return er(`tar: ${f}: Cannot open: Permission denied\ntar: Error is not recoverable: exiting now`,2);
+ if(!an.x||!an.x.tar){if(z)return er('\ngzip: stdin: not in gzip format\ntar: Child returned status 1\ntar: Error is not recoverable: exiting now',2);return er('tar: This does not look like a tar archive\ntar: Exiting with failure status due to previous errors',2)}
+ const ar=an.x.tar;const want=mem.map(m=>m.replace(/^\/+/,'').replace(/\/+$/,''));
+ const match=e=>!want.length||want.some(w=>e.p.replace(/\/$/,'')===w||e.p.startsWith(w+'/'));
+ const sel=ar.e.filter(match);const missing=want.filter(w=>!ar.e.some(e=>e.p.replace(/\/$/,'')===w||e.p.startsWith(w+'/')));
+ let err=missing.map(w=>`tar: ${w}: Not found in archive\n`).join('');if(missing.length)err+='tar: Exiting with failure status due to previous errors\n';
+ if(mode==='t'){ev('tarList',{p:ap});const out=sel.map(e=>v?`${e.d?'drwxr-xr-x':'-rw-r--r--'} ${e.o==='root'?'root/root':'alumno/alumno'} ${String(e.d?0:ser(e.x).length).padStart(6)} ${fmtDate('%F')} ${pad(new Date(e.t||Date.now()).getHours())}:${pad(new Date(e.t||Date.now()).getMinutes())} ${e.p}`:e.p).join('\n');return{out:out?out+'\n':'',err,code:missing.length?2:0}}
+ const dest=C?norm(C):G.cwd;const dn=getN(dest);if(!dn||!dn.d)return er(`tar: ${C||dest}: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now`,2);
+ let out='';
+ for(const e of sel){const tp=norm(dest+'/'+e.p);if(e.d){const r=mkd(tp,c.priv,true);if(r){err+=`tar: ${e.p}: Cannot mkdir: Permission denied\n`;continue}}else{const pr2=mkd(dirn(tp),c.priv,true);if(pr2){err+=`tar: ${e.p}: Cannot open: Permission denied\n`;continue}const w=wfile(tp,clone(e.x),c.priv);if(w){err+=`tar: ${e.p}: Cannot open: ${w}\n`;continue}const nn=getN(tp);nn.t=e.t||nn.t}if(v)out+=e.p+'\n'}
+ if(gf&&ar.dumps){for(const[dp,names]of Object.entries(ar.dumps)){if(!match({p:dp+'/'})&&want.length)continue;const dnode=getN(norm(dest+'/'+dp));if(!dnode||!dnode.d)continue;for(const k of Object.keys(dnode.c))if(!names.includes(k)){if(v)out+=`tar: Deleting '${dp}/${k}'\n`;delete dnode.c[k]}}}
+ ev('tarX',{p:ap,dest,mem:want,g:!!gf});
+ return{out,err,code:err?2:0}};
+
+/* sha256sum / diff */
+CMD.sha256sum=c=>{const chk=c.a.includes('-c')||c.a.includes('--check');const fs=c.a.filter(x=>!x.startsWith('-')||x==='-');
+ if(chk){const lf=fs[0];let text;let fk=null;if(!lf||lf==='-')text=c.stdin;else{const ab=norm(lf);const n=getN(ab);if(!n)return er(`sha256sum: ${lf}: No such file or directory`);if(n.d)return er(`sha256sum: ${lf}: Is a directory`);if(!c.priv&&denied(ab))return er(`sha256sum: ${lf}: Permission denied`);text=ser(n.x);fk=fsKey(where(ab).m.dev)}
+  const lines=text.split('\n').filter(l=>l.trim());let out='',bad=0,miss=0,okc=0;const files=[];
+  for(const l of lines){const m=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());if(!m)continue;const p=norm(m[2]);const n=getN(p);files.push(p);if(!n||n.d||(!c.priv&&denied(p))){out+=`${m[2]}: FAILED open or read\n`;miss++;continue}if(hashN(n)===m[1].toLowerCase()){out+=`${m[2]}: OK\n`;okc++}else{out+=`${m[2]}: FAILED\n`;bad++}}
+  let err='';if(!okc&&!bad&&!miss)err=`sha256sum: ${lf||'-'}: no properly formatted checksum lines found\n`;if(miss)err+=`sha256sum: WARNING: ${miss} listed file${miss>1?'s':''} could not be read\n`;if(bad)err+=`sha256sum: WARNING: ${bad} computed checksum${bad>1?'s':''} did NOT match\n`;
+  ev('shaCheck',{list:lf&&lf!=='-'?norm(lf):'-',ok:okc,bad:bad+miss,fk,files});
+  return{out,err,code:bad||miss||!okc?1:0}}
+ if(!fs.length)return ok(sha256(c.stdin)+'  -\n');
+ let out='',err='';for(const p of fs){const ab=norm(p);const n=getN(ab);if(!n){err+=`sha256sum: ${p}: No such file or directory\n`;continue}if(n.d){err+=`sha256sum: ${p}: Is a directory\n`;continue}if(!c.priv&&denied(ab)){err+=`sha256sum: ${p}: Permission denied\n`;continue}if(n.blk){err+=`sha256sum: ${p}: Permission denied\n`;continue}out+=`${hashN(n)}  ${p}\n`}
+ return{out,err,code:err?1:0}};
+CMD.md5sum=c=>({...CMD.sha256sum(c),out:'(usa sha256sum: el examen pide SHA-256)\n'});
+CMD.diff=c=>{const fl=c.a.filter(x=>x.startsWith('-')).join('');const ps=c.a.filter(x=>!x.startsWith('-'));if(ps.length!==2)return er(`diff: missing operand after '${ps[0]||'diff'}'\ndiff: Try 'diff --help' for more information.`,2);
+ const[A,B]=ps.map(norm);const na=getN(A),nb=getN(B);if(!na)return er(`diff: ${ps[0]}: No such file or directory`,2);if(!nb)return er(`diff: ${ps[1]}: No such file or directory`,2);
+ if(!c.priv&&(denied(A)||denied(B)))return er(`diff: ${denied(A)?ps[0]:ps[1]}: Permission denied`,2);
+ const r=/r/.test(fl),q=/q/.test(fl);let out='',info='',difs=0;
+ const cmp=(x,y,pa,pb,top)=>{if(x.f&&y.f){if(ser(x.x)!==ser(y.x)){difs++;if(q)out+=`Files ${pa} and ${pb} differ\n`;else{if(!top)out+=`diff ${r?'-r ':''}${pa} ${pb}\n`;const la=ser(x.x).replace(/\n$/,'').split('\n'),lb=ser(y.x).replace(/\n$/,'').split('\n');out+=`1${la.length>1?','+la.length:''}c1${lb.length>1?','+lb.length:''}\n`+la.map(l=>'< '+l).join('\n')+'\n---\n'+lb.map(l=>'> '+l).join('\n')+'\n'}}return}
+  if(x.d&&y.d){const ks=[...new Set([...Object.keys(x.c),...Object.keys(y.c)])].sort();for(const k of ks){if(!x.c[k]){difs++;out+=`Only in ${pb}: ${k}\n`}else if(!y.c[k]){difs++;out+=`Only in ${pa}: ${k}\n`}else if(x.c[k].d&&y.c[k].d){if(r)cmp(x.c[k],y.c[k],pa+'/'+k,pb+'/'+k);else info+=`Common subdirectories: ${pa}/${k} and ${pb}/${k}\n`}else cmp(x.c[k],y.c[k],pa+'/'+k,pb+'/'+k)}return}
+  difs++;out+=`File ${pa} is a ${x.d?'directory':'regular file'} while file ${pb} is a ${y.d?'directory':'regular file'}\n`};
+ cmp(na,nb,ps[0].replace(/\/$/,''),ps[1].replace(/\/$/,''),true);
+ ev('diff',{a:A,b:B,same:difs===0,r});return{out:info+out,err:'',code:difs?1:0}};
+
+/* ---------- terminal UI ---------- */
+const T={out:$('#tout'),inp:$('#tin'),pr:$('#tpr'),sc:$('#tscroll'),q:[],busy:false,asking:null,hist:[],hi:0};
+const SH={vars:{},code:0};
+function tw(text,cls){if(!text)return;const s=document.createElement('span');s.textContent=text;if(cls)s.className=cls;T.out.append(s);if(T.out.childNodes.length>1500)for(let i=0;i<300;i++)T.out.firstChild.remove();T.sc.scrollTop=T.sc.scrollHeight}
+function pdisp(){const h=G.root?'/root':'/home/alumno';return G.cwd===h?'~':G.cwd.startsWith(h+'/')?'~'+G.cwd.slice(h.length):G.cwd}
+const promptS=()=>G.root?`root@si-limpia:${pdisp()}# `:`alumno@si-limpia:${pdisp()}$ `;
+function ask(p,hidden){return new Promise(r=>{T.asking={r,hidden};T.pr.textContent=p.split('\n').pop();const pre=p.split('\n').slice(0,-1).join('\n');if(pre)tw(pre+'\n');T.inp.type=hidden?'password':'text';T.inp.disabled=false;T.inp.focus();T.sc.scrollTop=T.sc.scrollHeight})}
+async function pump(){if(T.busy)return;T.busy=true;
+ while(T.q.length){const line=T.q.shift();if(!S.vm||!S.vm.on)break;tw(promptS(),'pp');tw(line+'\n','cmd');if(line.trim()){T.hist.push(line);T.hi=T.hist.length}T.pr.textContent='';
+  try{await runLine(line,SH)}catch(e){tw('error: '+(e.message||e)+'\n','er')}afterCmd()}
+ T.busy=false;if(S.vm&&S.vm.on)T.pr.textContent=promptS();T.sc.scrollTop=T.sc.scrollHeight}
+function submit(v){if(T.asking){const a=T.asking;T.asking=null;tw(T.pr.textContent+(a.hidden?'':v)+'\n');T.inp.type='text';T.pr.textContent='';a.r(v);return}T.q.push(v);pump()}
+T.inp.addEventListener('keydown',e=>{
+ if(e.key==='Enter'){e.preventDefault();const v=T.inp.value;T.inp.value='';if(!S.vm?.on)return;submit(v)}
+ else if(e.key==='ArrowUp'&&!T.asking){e.preventDefault();if(T.hi>0){T.hi--;T.inp.value=T.hist[T.hi]||''}}
+ else if(e.key==='ArrowDown'&&!T.asking){e.preventDefault();if(T.hi<T.hist.length){T.hi++;T.inp.value=T.hist[T.hi]||''}}
+ else if(e.key==='c'&&e.ctrlKey&&!getSelection().toString()){e.preventDefault();if(T.asking){const a=T.asking;T.asking=null;tw(T.pr.textContent+'^C\n');T.inp.type='text';a.r(null)}else{tw(promptS()+T.inp.value+'^C\n','dim');T.inp.value='';T.q.length=0}}
+ else if(e.key==='l'&&e.ctrlKey){e.preventDefault();T.out.textContent=''}
+ else if(e.key==='Tab'){e.preventDefault();complete()}});
+T.inp.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData).getData('text');if(!t.includes('\n'))return;e.preventDefault();if(!S.vm?.on)return;const lines=joinLines((T.inp.value+t).split(/\r?\n/));T.inp.value='';const last=t.endsWith('\n')?null:lines.pop();lines.forEach(l=>submit(l));if(last!==null&&last!==undefined)T.inp.value=last});
+$('#term').addEventListener('mouseup',()=>{if(!getSelection().toString())T.inp.focus()});
+function complete(){if(!G)return;const v=T.inp.value;const m=/(\S*)$/.exec(v);const w=m[1];const first=!v.slice(0,v.length-w.length).trim()||/(sudo|\||;|&&)\s*$/.test(v.slice(0,v.length-w.length));
+ let cands=[];if(first&&!w.includes('/'))cands=Object.keys(CMD).filter(k=>k.startsWith(w)).map(k=>k+' ');
+ else{const d=w.includes('/')?w.slice(0,w.lastIndexOf('/')+1):'';const b=w.slice(d.length);const dir=getN(norm(d||'.'));if(dir&&dir.d)cands=Object.keys(dir.c).filter(k=>k.startsWith(b)&&(b.startsWith('.')||!k.startsWith('.'))).sort().map(k=>d+k+(dir.c[k].d?'/':' '))}
+ if(!cands.length)return;if(cands.length===1){T.inp.value=v.slice(0,v.length-w.length)+cands[0];return}
+ let p=cands[0];for(const c of cands)while(!c.startsWith(p))p=p.slice(0,-1);if(p.length>w.length)T.inp.value=v.slice(0,v.length-w.length)+p;else{tw(promptS()+v+'\n','dim');tw(cands.map(c=>c.trim().split('/').filter(Boolean).pop()+(c.endsWith('/')?'/':'')).join('  ')+'\n')}}
+
+/* ---------- window manager ---------- */
+let zTop=10;const wins={};
+$$('.win').forEach(w=>{const id=w.dataset.id;wins[id]=w;
+ w.addEventListener('pointerdown',()=>focusW(id));
+ w.querySelector('.x').onclick=e=>{e.stopPropagation();w.hidden=true;renderTasks()};
+ w.querySelector('.mx').onclick=e=>{e.stopPropagation();w.classList.toggle('max')};
+ const bar=w.querySelector('.bar');bar.addEventListener('pointerdown',e=>{if(e.target.closest('button')||w.classList.contains('max'))return;const desk=$('#desk').getBoundingClientRect();const r=w.getBoundingClientRect();const ox=e.clientX-r.left,oy=e.clientY-r.top;bar.setPointerCapture(e.pointerId);
+  const mv=ev2=>{w.style.left=Math.max(-r.width+80,Math.min(desk.width-80,ev2.clientX-desk.left-ox))+'px';w.style.top=Math.max(0,Math.min(desk.height-90,ev2.clientY-desk.top-oy))+'px'};
+  const up=()=>{bar.removeEventListener('pointermove',mv);bar.removeEventListener('pointerup',up)};bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up)})});
+function focusW(id){const w=wins[id];w.style.zIndex=++zTop;$$('#tasks button').forEach(b=>b.classList.toggle('on',b.dataset.w===id));if(id==='term')setTimeout(()=>T.inp.focus(),0)}
+function openW(id){const w=wins[id];w.hidden=false;focusW(id);renderTasks();if(id==='vbox')renderVB()}
+const WN={vbox:'VirtualBox',term:'Consola VM',enun:'Enunciado',resp:'Respuestas'};
+function renderTasks(){$('#tasks').innerHTML=Object.keys(wins).filter(k=>!wins[k].hidden).map(k=>`<button data-w="${k}">${WN[k]}</button>`).join('');$$('#tasks button').forEach(b=>b.onclick=()=>focusW(b.dataset.w))}
+$$('.ico').forEach(b=>{b.addEventListener('dblclick',()=>openW(b.dataset.open));b.addEventListener('click',e=>{if(e.detail===1&&(matchMedia('(pointer:coarse)').matches||e.pointerType!=='mouse'))openW(b.dataset.open)});b.addEventListener('keydown',e=>{if(e.key==='Enter')openW(b.dataset.open)})});
+
+/* ---------- VirtualBox ---------- */
+const MACP={nat:'Incluir solo las direcciones MAC de los adaptadores de red NAT',all:'Incluir todas las direcciones MAC de los adaptadores de red',new:'Generar nuevas direcciones MAC para todos los adaptadores de red'};
+function renderVB(){const b=$('#vbbody');const vm=S.vm;const on=vm?.on;const sel=UI.sel;
+ const list=`<ul class="vml">${vm?`<li><button class="${sel==='sim'?'sel':''}" data-sel="sim">${esc(vm.name)}<small>${on?'En ejecución':'Apagada'}</small></button></li>`:''}<li><button class="${sel==='prac'?'sel':''}" data-sel="prac">SI-Practicas<small>Apagada · máquina de las prácticas</small></button></li></ul>`;
+ const isSim=sel==='sim'&&vm;
+ const tool=`<div class="tool"><button data-a="import">Importar</button><button data-a="config" ${isSim?'':'disabled'}>Configuración</button><button data-a="snaps" ${isSim?'':'disabled'}>Instantáneas</button><button data-a="start" ${(sel==='prac'||(isSim&&!on))?'':'disabled'}>Iniciar</button><button data-a="stop" ${isSim&&on?'':'disabled'}>Apagar</button></div>`;
+ let d='';const V=UI.view;
+ if(V==='import1')d=`<div class="dlg"><h4>Importar servicio virtualizado</h4><label>Origen<select id="imp-src"><option>Sistema de archivos local</option></select></label><label>Archivo<select id="imp-file"><option value="">— Elige un archivo —</option><option value="limpia">C:\\Users\\alumno\\Descargas\\SI-Limpia.ova</option><option value="prac">C:\\Users\\alumno\\Descargas\\SI-Practicas.ova</option></select></label><div class="row"><button class="btn" data-a="cancel">Cancelar</button><button class="btn pri" data-a="imp2">Siguiente</button></div></div>`;
+ else if(V==='import2')d=`<div class="dlg"><h4>Preferencias del servicio</h4>${S.vm?'<p class="warn">Ya hay una máquina importada. Importar de nuevo la sustituye (se pierden sus discos e instantáneas).</p>':''}<label>Nombre<input id="imp-name" value="${UI.impFile==='prac'?'SI-Practicas':'SI-Limpia'}"></label><label>Tipo de SO<input value="Ubuntu (64-bit)" disabled></label><label>CPU / Memoria<input value="2 CPU · 4096 MB" disabled></label><label>Carpeta base<input value="C:\\Users\\alumno\\VirtualBox VMs" disabled></label><label>Política de direcciones MAC<select id="imp-mac">${Object.entries(MACP).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><div class="row"><button class="btn" data-a="cancel">Cancelar</button><button class="btn pri" data-a="imp3">Finalizar</button></div></div>`;
+ else if(V==='importing')d=`<div class="dlg"><h4>Importando servicio virtualizado…</h4><div class="prog"><i id="impbar"></i></div><p class="note">Importando SI-Limpia-disk001.vmdk</p></div>`;
+ else if(V==='config'&&isSim){const ds=vdisks();d=`<h4>${esc(vm.name)} — Configuración · Almacenamiento</h4>${on?'<p class="warn">La máquina está en ejecución: apágala para cambiar el almacenamiento.</p>':''}
+  <table class="st"><tr><th>Controlador / puerto</th><th>Disco</th><th>Tamaño</th><th>Tipo</th><th></th></tr><tr><td>IDE · secundario maestro</td><td>Vacío (óptica)</td><td>—</td><td>—</td><td></td></tr><tr><td>SATA · puerto 0</td><td>SI-Limpia-disk001.vmdk</td><td>30 GB</td><td>VMDK dinámico</td><td></td></tr>
+  ${ds.map(x=>`<tr><td>SATA · puerto ${x.port}</td><td>${esc(x.f)}</td><td>${x.gb} GB</td><td>${x.fmt} ${x.fixed?'fijo':'dinámico'}</td><td>${on?'':`<button class="btn" data-rm="${esc(x.f)}">Quitar</button>`}</td></tr>`).join('')}</table>
+  ${UI.adding?`<div class="dlg"><h4>Crear disco duro virtual</h4><label>Nombre del archivo<input id="dk-name" value="${esc(UI.dkName||'')}" placeholder="d1"></label><label>Tamaño (GB)<input id="dk-size" type="number" min="0.5" step="0.5" value="1"></label><label>Tipo de archivo<select id="dk-fmt"><option>VDI</option><option>VHD</option><option>VMDK</option></select></label><label class="chk"><input type="checkbox" id="dk-fixed"> Reservar completamente (tamaño fijo)</label><p class="note" id="dk-msg"></p><div class="row"><button class="btn" data-a="addcancel">Cancelar</button><button class="btn pri" data-a="addok">Crear y añadir</button></div></div>`:`<div class="row"><button class="btn pri" data-a="add" ${on?'disabled':''}>Controlador SATA → Añadir disco duro → Crear</button><button class="btn" data-a="det">Volver</button></div>`}`}
+ else if(V==='snaps'&&isSim)d=`<h4>${esc(vm.name)} — Instantáneas</h4>${vm.snaps.length?`<ul class="snl">${vm.snaps.map((s,i)=>`<li><label><input type="radio" name="snap" value="${i}" ${UI.snapSel==i?'checked':''}> <span><b>${esc(s.name)}</b> <span class="note">· ${esc(s.when)} · ${s.ndisks} discos añadidos</span></span></label></li>`).join('')}<li class="note">Estado actual</li></ul>`:'<p class="note">No hay instantáneas todavía.</p>'}
+  ${UI.taking?`<div class="dlg"><label>Nombre de la instantánea<input id="sn-name" value="Instantánea ${vm.snaps.length+1}"></label><label>Descripción<input id="sn-desc"></label><div class="row"><button class="btn" data-a="snapcancel">Cancelar</button><button class="btn pri" data-a="snapok">Aceptar</button></div></div>`:`<div class="row"><button class="btn pri" data-a="take">Tomar</button><button class="btn" data-a="restore" ${on?'disabled':''}>Restaurar</button><button class="btn" data-a="snapdel">Eliminar</button><button class="btn" data-a="det">Volver</button></div>${on?'<p class="note">Para restaurar, apaga la máquina.</p>':''}`}<p class="note" id="snmsg">${esc(UI.snMsg||'')}</p>`;
+ else if(V==='prac'||sel==='prac')d=`<h4>SI-Practicas</h4><dl class="kv"><dt>SO</dt><dd>Ubuntu (64-bit)</dd><dt>Estado</dt><dd>Apagada</dd><dt>Nota</dt><dd>La máquina que usas en las prácticas, con todo ya montado.</dd></dl>${UI.pracWarn?'<p class="warn">El enunciado dice: «No uses la máquina de las prácticas». Importa SI-Limpia.ova.</p>':''}`;
+ else if(isSim)d=`<h4>${esc(vm.name)}</h4><dl class="kv"><dt>Estado</dt><dd>${on?'En ejecución':'Apagada'}</dd><dt>SO</dt><dd>Ubuntu (64-bit)</dd><dt>Sistema</dt><dd>4096 MB · 2 CPU</dd><dt>Red</dt><dd>Adaptador 1: NAT (MAC ${vm.macs[0]})<br>Adaptador 2: Red interna (MAC ${vm.macs[1]})</dd><dt>Almacenamiento</dt><dd>SATA 0: SI-Limpia-disk001.vmdk (30 GB)${vdisks().map(x=>`<br>SATA ${x.port}: ${esc(x.f)} (${x.gb} GB)`).join('')}</dd><dt>Instantáneas</dt><dd>${vm.snaps.map(s=>esc(s.name)).join(', ')||'ninguna'}</dd></dl>`;
+ else d=`<h4>Bienvenido a VirtualBox</h4><p>Empieza por <b>Importar</b> (Archivo → Importar servicio virtualizado).</p>`;
+ b.innerHTML=`<div class="vb">${tool}<div class="vbm">${list}<div class="vbd">${d}</div></div></div>`;
+ b.querySelectorAll('[data-sel]').forEach(x=>x.onclick=()=>{UI.sel=x.dataset.sel;UI.view='det';UI.pracWarn=false;renderVB()});
+ b.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{const f=x.dataset.rm;const busy=G&&(G.sup[f]||G.pv[f]!==undefined||G.luks[f]||G.fs[f]);if(busy){UI.snMsg='';alertVB(`No se quita ${f}: tiene datos en uso dentro de la VM.`);return}S.vm.disks=S.vm.disks.filter(d=>d.f!==f);save();renderVB();evaluate()});
+ b.querySelectorAll('[data-a]').forEach(x=>x.onclick=()=>vbAct(x.dataset.a));
+ if(V==='snaps')b.querySelectorAll('input[name=snap]').forEach(r=>r.onchange=()=>UI.snapSel=+r.value)}
+function alertVB(m){const n=document.createElement('p');n.className='warn';n.textContent=m;$('#vbbody .vbd').prepend(n)}
+function vbAct(a){const vm=S.vm;
+ if(a==='import'){UI.view='import1';UI.sel=vm?'sim':'sim'}
+ else if(a==='cancel'||a==='det'){UI.view='det';UI.adding=false;UI.taking=false}
+ else if(a==='imp2'){const f=$('#imp-file').value;if(!f){alertVB('Elige el archivo .ova');return}UI.impFile=f;UI.view='import2'}
+ else if(a==='imp3'){const name=$('#imp-name').value.trim()||'SI-Limpia';const macp=$('#imp-mac').value;UI.view='importing';renderVB();requestAnimationFrame(()=>{const bar=$('#impbar');if(bar)bar.style.width='100%'});
+  setTimeout(()=>{if(UI.impFile==='prac'){S.warn.prac++;UI.view='prac';UI.sel='prac';UI.pracWarn=true;save();renderVB();evaluate();return}
+   S.vm={name,mac:macp,macs:macp==='new'?[mac(),mac()]:macp==='all'?['080027A4C1E2','0800279B3D10']:['080027A4C1E2',mac()],disks:[],snaps:[],on:false,G:newGuest(),prac:false};G=S.vm.G;if(!S.start)S.start=Date.now();
+   ev('import',{name,mac:macp});UI.view='det';UI.sel='sim';T.out.textContent='';save();renderVB();evaluate();setTerm()},1900);return}
+ else if(a==='start'){if(UI.sel==='prac'){S.warn.prac++;UI.pracWarn=true;UI.view='det';save();renderVB();evaluate();return}boot();return}
+ else if(a==='stop'){shutdown();return}
+ else if(a==='config'){UI.view='config';UI.adding=false}
+ else if(a==='add'){UI.adding=true;UI.dkName=`${vm.name}_${vm.disks.length+1}`}
+ else if(a==='addcancel')UI.adding=false;
+ else if(a==='addok'){let n=$('#dk-name').value.trim();const gb=parseFloat($('#dk-size').value);const fmt=$('#dk-fmt').value;const fixed=$('#dk-fixed').checked;
+  if(!n||!(gb>0)){$('#dk-msg').textContent='Pon un nombre y un tamaño válido.';return}if(gb>2048){$('#dk-msg').textContent='Tamaño demasiado grande.';return}
+  const ext='.'+fmt.toLowerCase();if(!n.toLowerCase().endsWith(ext))n=n.replace(/\.(vdi|vhd|vmdk)$/i,'')+ext;if(vm.disks.some(d=>d.f===n)){$('#dk-msg').textContent='Ya existe un disco con ese nombre.';return}
+  const port=Math.max(0,...vm.disks.map(d=>d.port))+1;vm.disks.push({f:n,gb,fmt,fixed,port});ev('addDisk',{f:n,gb,fmt,fixed});UI.adding=false;save();evaluate()}
+ else if(a==='snaps'){UI.view='snaps';UI.taking=false;UI.snMsg=''}
+ else if(a==='take'){UI.taking=true}
+ else if(a==='snapcancel')UI.taking=false;
+ else if(a==='snapok'){const name=$('#sn-name').value.trim()||'Instantánea';const st=clone({disks:vm.disks,G:vm.G});vm.snaps.push({name,desc:$('#sn-desc').value,when:new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}),ndisks:vm.disks.length,data:JSON.stringify(st)});ev('snap',{name,nd:vm.disks.length});UI.taking=false;UI.snMsg=`Instantánea «${name}» tomada.`;save();evaluate()}
+ else if(a==='restore'){const s=vm.snaps[UI.snapSel];if(!s){UI.snMsg='Selecciona una instantánea.';renderVB();return}const st=JSON.parse(s.data);vm.disks=st.disks;vm.G=st.G;G=vm.G;UI.snMsg=`Restaurada «${s.name}». El estado actual se ha descartado.`;ev('restore',{name:s.name});save();evaluate()}
+ else if(a==='snapdel'){const s=vm.snaps[UI.snapSel];if(!s){UI.snMsg='Selecciona una instantánea.';renderVB();return}vm.snaps.splice(UI.snapSel,1);UI.snapSel=null;UI.snMsg=`Eliminada «${s.name}».`;save()}
+ renderVB()}
+function resetVolatile(){G.mnt=G.mnt.filter(m=>m.p==='/'||m.p==='/boot');G.crypt={};G.root=false;G.cwd='/home/alumno';Object.values(G.lv).forEach(l=>l.act=true);if(G.stopped){Object.assign(G.md,G.stopped);G.stopped={}}}
+function boot(){const vm=S.vm;if(!vm||vm.on)return;G=vm.G;resetVolatile();vm.on=true;S.lsblkOk=false;ev('boot');save();renderVB();openW('term');T.out.textContent='';T.inp.disabled=true;setTerm();
+ const lines=['[    0.000000] Linux version 6.8.0-49-generic','[    1.204113] ata1.00: ATA-6: VBOX HARDDISK, 1.0, max UDMA/133',...vdisks().map((d,i)=>`[    1.2${i+2}0331] sd ${i+1}:0:0:0: [sd${'bcdefghij'[i]}] ${Math.round(d.gb*2097152)} 512-byte logical blocks: (${(d.gb*1.074).toFixed(2)} GB/${d.gb} GiB)`),'[    3.118220] EXT4-fs (dm-0): mounted filesystem with ordered data mode.','','Ubuntu 24.04.1 LTS si-limpia tty1',''];
+ let i=0;const step=()=>{if(i<lines.length){tw(lines[i++]+'\n','dim');setTimeout(step,matchMedia('(prefers-reduced-motion:reduce)').matches?0:90)}else{tw('si-limpia login: alumno (inicio de sesión automático)\n\nWelcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-49-generic x86_64)\n\n','');tw('Simulador: escribe help para ver los comandos. sudo no pide contraseña.\n\n','dim');T.inp.disabled=false;T.pr.textContent=promptS();T.inp.focus()}};step()}
+function shutdown(){const vm=S.vm;if(!vm||!vm.on)return;if(T.asking){const a=T.asking;T.asking=null;a.r(null)}T.q.length=0;vm.on=false;resetVolatile();tw('\n[ OK ] Reached target System Power Off.\nLa máquina se ha apagado.\n','dim');ev('shutdown');save();renderVB();setTerm();evaluate()}
+function setTerm(){const vm=S.vm;$('#termtitle').textContent=vm?`${vm.name} [${vm.on?'En ejecución':'Apagada'}] — Oracle VirtualBox`:'Consola de la VM';
+ if(!vm||!vm.on){T.inp.disabled=true;T.pr.textContent='';if(!T.out.textContent)tw(vm?'La máquina está apagada. Iníciala desde VirtualBox.\n':'Todavía no hay máquina. Abre VirtualBox e importa SI-Limpia.ova.\n','dim')}
+ else if(!T.busy){T.inp.disabled=false;T.pr.textContent=promptS()}}
+
+/* ---------- evaluation ---------- */
+const P4=[
+ {m:'Última copia el miércoles a las 23:00 y avería el jueves a las 18:00: se pierden <b>19 horas</b> (toda la jornada del jueves). Para perder como máximo 2 h: copias <b>cada 2 horas o menos</b> en horario laboral (incrementales o instantáneas frecuentes, o replicación), manteniendo la completa nocturna.'},
+ {m:'<b>Incrementales</b>: completa del domingo + incrementales de lunes, martes y miércoles, en orden. Ventaja: copias diarias pequeñas y rápidas. Inconveniente: restauración más lenta y si falla una se rompe la cadena.<br><b>Diferenciales</b>: completa del domingo + diferencial del miércoles. Ventaja: restaurar con dos copias. Inconveniente: cada diferencial crece día a día (más espacio y tiempo).'},
+ {m:'La instantánea LVM vive en el mismo grupo de volúmenes y depende del volumen original (copy-on-write). La de VirtualBox es un disco diferencial que depende del .vdi base en el mismo equipo. <b>La imagen de Clonezilla es la copia independiente</b>: es una copia completa en otro medio que sirve aunque desaparezca el disco original.'},
+ {m:'Confidencialidad (el proveedor o un atacante lee los datos) → <b>cifrar antes de subir</b> y guardar la clave fuera de la nube. Disponibilidad o dependencia (caída de Internet o del proveedor, restauración lenta) → mantener la copia local y <b>probar restauraciones</b>; contrato con SLA. También válido: ransomware o credenciales robadas → MFA y almacenamiento inmutable/versionado; RGPD → proveedor con centros en la UE.'}];
+const CH=[
+ {id:'p0a',part:0,pts:0,t:'Importada como Simulacro-RA2-… con MAC nuevas'},
+ {id:'p0b',part:0,pts:0,t:'Instantánea «Inicio simulacro» antes de los discos'},
+ {id:'p0c',part:0,pts:0,t:'7 discos VDI dinámicos: 4×1, 5, 20 y 20 GB, en orden'},
+ {id:'p0d',part:0,pts:0,t:'Datos de la empresa creados (12 + 80 + 30 ficheros)'},
+ {id:'p11',part:1,pts:.5,t:'RAID 5 md0 con sdb sdc sdd, ext4, en /mnt/raid'},
+ {id:'p12',part:1,pts:.25,t:'control.txt y su hash en ~/control.sha256'},
+ {id:'p13',part:1,pts:.5,t:'Fallo, retirada, zero-superblock y alta de sdc'},
+ {id:'p14',part:1,pts:.5,t:'Tras reconstruir: estado sano y hash OK'},
+ {id:'p15',part:1,pts:.25,t:'Capacidades RAID 5 / RAID 10 (Respuestas)'},
+ {id:'p21',part:2,pts:.5,t:'completa.tar.gz con sim.snar (nivel 0)'},
+ {id:'p22',part:2,pts:.25,t:'diferencial1 con los 3 cambios del día 1'},
+ {id:'p23',part:2,pts:.5,t:'diferencial2 con días 1 y 2, y ambas listadas'},
+ {id:'p24',part:2,pts:.25,t:'Solo articulo_12.txt recuperado en /restaurado'},
+ {id:'p25',part:2,pts:.5,t:'/restaurado/completo = completa + dif2, idéntico'},
+ {id:'p26',part:2,pts:.25,t:'/backup/copias.sha256 con las tres copias'},
+ {id:'p27',part:2,pts:.5,t:'sde LUKS, ext4, /mnt/usb, copias verificadas'},
+ {id:'p28',part:2,pts:.25,t:'Medio desmontado y cerrado'},
+ {id:'p31',part:3,pts:.5,t:'sdf en el VG, sdg «imagenes» montado, control'},
+ {id:'p32',part:3,pts:1,t:'snap_sim, despues.txt, .fsa + hash, limpieza'},
+ {id:'p33',part:3,pts:1,t:'Imagen verificada y restaurada en vgsim/lv_sim'},
+ {id:'p34',part:3,pts:.5,t:'Comprobaciones, desmontar y desactivar vgsim'},
+ {id:'q1',part:4,pts:.5,t:'Pregunta 1 · RPO'},{id:'q2',part:4,pts:.5,t:'Pregunta 2 · incrementales y diferenciales'},
+ {id:'q3',part:4,pts:.5,t:'Pregunta 3 · copia independiente'},{id:'q4',part:4,pts:.5,t:'Pregunta 4 · riesgos de la nube'}];
+const evs=(t,f=()=>true)=>S.ev.filter(e=>e.t===t&&f(e));
+const lastS=(t,f)=>{const a=evs(t,f);return a.length?a.at(-1).s:0};
+const firstS=(t,f)=>{const a=evs(t,f);return a.length?a[0].s:0};
+const num=x=>parseFloat(String(x??'').replace(',','.'));
+function ROOTFS(){return G.fs['lv:ubuntu-vg/ubuntu-lv']}
+function archAt(p){const n=getN(p);return n&&n.f&&n.x&&n.x.tar?n.x.tar:null}
+const has=(ar,suf)=>ar&&ar.e.some(e=>!e.d&&e.p.endsWith(suf));
+function frac(...b){return b.filter(Boolean).length/b.length}
+function checkFns(){const r=roles(),vm=S.vm;const F={};
+ F.p0a=()=>vm?frac(/^Simulacro-RA2-/i.test(vm.name),vm.mac==='new'):0;
+ F.p0b=()=>vm&&vm.snaps.some(s=>/^\s*inicio simulacro\s*$/i.test(s.name)&&s.ndisks===0)?1:0;
+ F.p0c=()=>{if(!vm)return 0;const ds=vdisks(),want=[1,1,1,1,5,20,20];let k=0;want.forEach((w,i)=>{const d=ds[i];if(d&&d.gb===w&&d.fmt==='VDI'&&!d.fixed)k++});return ds.length===7?k/7:k/7*0.9};
+ if(!G)return F;
+ F.p0d=()=>{const t=ROOTFS().tree;const c=nodeAt(t,'datos/taller/clientes'),o=nodeAt(t,'datos/taller/ordenes'),i=nodeAt(t,'datos/taller/inventario');const okc=c&&['01','06','12'].every(x=>c.c[`cliente_${x}.txt`]?.x===`Cliente ${x}\n`)&&Object.keys(c.c).length>=12;const oko=o&&o.c['orden_80.txt']?.x==='Orden 80\n'&&o.c['orden_1.txt'];const oki=i&&i.c['articulo_30.txt']?.x==='Articulo 30;stock 30\n';const own=['backup','restaurado','datos'].every(x=>nodeAt(t,x)?.o==='alumno');return frac(okc,oko,oki,own)};
+ F.p11=()=>{const m=G.md.md0;const e=evs('mdCreate',x=>x.n==='md0'&&x.level===5).at(-1);const okc=e&&[...e.ids].sort().join()===[r[0],r[1],r[2]].sort().join();const fs=G.fs['md:md0'];const mt=mountOf('md:md0')?.p==='/mnt/raid'||evs('mount',x=>x.dev==='md:md0'&&x.p==='/mnt/raid').length>0;return frac(okc&&m,fs&&fs.type==='ext4',mt)};
+ F.p12=()=>{const fs=G.fs['md:md0'];const ct=fs&&nodeAt(fs.tree,'control.txt');const sh=nodeAt(ROOTFS().tree,'home/alumno/control.sha256');const okc=ct&&typeof ct.x==='string'&&ct.x.trim().length>1;const oks=okc&&sh&&typeof sh.x==='string'&&sh.x.includes(hashN(ct))&&/control\.txt/.test(sh.x);return frac(okc,oks)};
+ F.p13=()=>{const d=r[1];const a=firstS('mdFail',e=>e.d===d);const b=a&&S.ev.find(e=>e.t==='mdRemove'&&e.d===d&&e.s>a)?.s;const c=b&&S.ev.find(e=>e.t==='mdZero'&&e.d===d&&e.s>b)?.s;const dd=c&&S.ev.find(e=>e.t==='mdAdd'&&e.d===d&&e.s>c)?.s;return frac(a,b,c,dd)};
+ F.p14=()=>{const add=lastS('mdAdd',e=>e.d===r[1]);if(!add)return 0;const clean=S.ev.some(e=>e.t==='mdClean'&&e.s>add);const sh=S.ev.some(e=>e.t==='shaCheck'&&e.s>add&&/control\.sha256$/.test(e.list)&&e.ok>=1&&e.bad===0);return frac(clean,sh)};
+ F.p15=()=>{const a=S.ans;return frac(Math.abs(num(a['a-r5'])-2)<0.11,Math.abs(num(a['a-r10'])-2)<0.11,num(a['a-tol'])===1)};
+ F.p21=()=>{const ar=archAt('/backup/completa.tar.gz');const sn=getN('/backup/sim.snar');return frac(ar&&has(ar,'clientes/cliente_01.txt')&&has(ar,'ordenes/orden_80.txt')&&has(ar,'inventario/articulo_30.txt'),ar&&ar.inc&&ar.lvl0,sn&&sn.x&&sn.x.snar)};
+ F.p22=()=>{const ar=archAt('/backup/diferencial1.tar.gz');if(!ar)return 0;return frac(ar.inc,has(ar,'orden_81.txt')&&has(ar,'cliente_13.txt')&&ar.e.some(e=>e.p.endsWith('articulo_05.txt')&&e.x==='Articulo 05;stock 0\n'),!has(ar,'ordenes/orden_1.txt'))};
+ F.p23=()=>{const ar=archAt('/backup/diferencial2.tar.gz');if(!ar)return 0;const d1=has(ar,'orden_81.txt')&&has(ar,'cliente_13.txt')&&has(ar,'articulo_05.txt');const d2=has(ar,'orden_82.txt')&&has(ar,'cliente_03.txt')&&!has(ar,'ordenes/orden_1.txt');const del=ar.dumps&&Object.entries(ar.dumps).some(([k,v])=>k.endsWith('inventario')&&!v.includes('articulo_12.txt'));const l1=evs('tarList',e=>e.p==='/backup/diferencial1.tar.gz').length,l2=evs('tarList',e=>e.p==='/backup/diferencial2.tar.gz').length;return frac(d1,d2,del,l1&&l2)};
+ F.p24=()=>{const rt=nodeAt(ROOTFS().tree,'restaurado');if(!rt)return 0;let found=null;const walk=(n,p)=>{if(n.f){if(p.endsWith('articulo_12.txt')&&!p.startsWith('completo/')&&n.x==='Articulo 12;stock 12\n')found=p;return}for(const k in n.c)walk(n.c[k],p?p+'/'+k:k)};walk(rt,'');if(!found)return 0;const extra=nodeAt(rt,'taller/clientes')||nodeAt(rt,'taller/ordenes');return extra?0.5:1};
+ F.p25=()=>{const a=getN('/restaurado/completo/taller'),b=getN('/datos/taller');const idn=a&&b&&same(a,b);const xs=evs('tarX',e=>e.dest==='/restaurado/completo'||e.dest.startsWith('/restaurado/completo/'));const set=[...new Set(xs.map(e=>basen(e.p)))].sort().join();const two=set==='completa.tar.gz,diferencial2.tar.gz';const dif=evs('diff',e=>e.same&&[e.a,e.b].sort().join()===['/datos/taller','/restaurado/completo/taller'].sort().join()).length>0;return idn?frac(true,two,dif):0};
+ F.p26=()=>{const n=getN('/backup/copias.sha256');if(!n||typeof n.x!=='string')return 0;return['completa','diferencial1','diferencial2'].filter(b=>{const a=getN(`/backup/${b}.tar.gz`);return a&&n.x.includes(hashN(a))&&n.x.includes(b+'.tar.gz')}).length/3};
+ F.p27=()=>{const d=r[3];if(!d)return 0;const L=G.luks[d];const fs=G.fs['luks:'+d];const mt=evs('mount',e=>e.fk==='luks:'+d&&e.p==='/mnt/usb').length>0;const files=fs&&['completa.tar.gz','diferencial1.tar.gz','diferencial2.tar.gz','copias.sha256'].every(f=>nodeAt(fs.tree,f));const chk=evs('shaCheck',e=>e.fk==='luks:'+d&&e.ok>=3&&e.bad===0).length>0;return frac(L&&L.pass==='Simulacro-RA2-2026!',fs&&fs.type==='ext4',mt,files,chk)};
+ F.p28=()=>{const d=r[3];if(!(S.done.p27>0))return 0;const op=Object.values(G.crypt).some(c=>c.dev===d);const um=evs('umount',e=>e.p==='/mnt/usb').length>0;const cl=evs('cryptClose',e=>e.d===d).length>0;return frac(um,cl&&!op)};
+ F.p31=()=>{const ext=evs('vgextend',e=>e.d===r[4]&&e.v==='ubuntu-vg').length>0;const fs=G.fs[r[5]];const mt=evs('mount',e=>e.dev===r[5]&&e.p==='/mnt/imagenes').length>0;const ci=nodeAt(ROOTFS().tree,'root/control_imagen.txt');return frac(ext,fs&&fs.type==='ext4'&&fs.label==='imagenes'&&mt,ci&&typeof ci.x==='string'&&/\d{1,2}:\d{2}/.test(ci.x))};
+ F.p32=()=>{const sn=evs('lvSnap',e=>e.k==='ubuntu-vg/snap_sim'&&e.origin==='ubuntu-vg/ubuntu-lv').at(-1);const snOk=sn&&Math.abs(sn.gb-4)<0.01;const dp=sn&&S.ev.some(e=>e.t==='write'&&e.p==='/root/despues.txt'&&e.s>sn.s)&&nodeAt(ROOTFS().tree,'root/despues.txt');const img=G.fs[r[5]];const fsa=img&&nodeAt(img.tree,'simulacro.fsa');const fsaOk=fsa&&fsa.x&&fsa.x.fsa&&fsa.x.fsa.src==='lv:ubuntu-vg/snap_sim';const hs=img&&nodeAt(img.tree,'simulacro.fsa.sha256');const hsOk=fsaOk&&hs&&typeof hs.x==='string'&&hs.x.includes(hashN(fsa));const clean=sn&&!G.lv['ubuntu-vg/snap_sim']&&G.pv[r[4]]!=='ubuntu-vg'&&evs('vgreduce',e=>e.d===r[4]).length>0;return frac(snOk,dp,fsaOk,hsOk,clean)};
+ F.p33=()=>{const ver=evs('shaCheck',e=>/simulacro\.fsa\.sha256$/.test(e.list)&&e.ok>=1&&e.bad===0).length>0||evs('archinfo').length>0;const vg=G.vg.vgsim&&vgPvs('vgsim').join()===r[6];const lv=G.lv['vgsim/lv_sim'];const lvOk=lv&&r[6]&&Math.abs(lv.size-pvSize(r[6]))<0.01;const fs=G.fs['lv:vgsim/lv_sim'];const rs=fs&&fs.fromFsa&&/simulacro\.fsa$/.test(fs.fromFsa);const mt=evs('mount',e=>e.dev==='lv:vgsim/lv_sim'&&e.p==='/mnt/restaurado').length>0;return frac(ver,vg,lvOk,rs,mt)};
+ F.p34=()=>{const c1=evs('access',e=>e.p==='/mnt/restaurado/root/control_imagen.txt'&&e.found).length>0;const c2=evs('access',e=>e.p==='/mnt/restaurado/root/despues.txt'&&!e.found).length>0;const df=evs('diff',e=>e.same&&[e.a,e.b].sort().join()===['/datos/taller','/mnt/restaurado/datos/taller'].sort().join()).length>0;const um=evs('umount',e=>e.p==='/mnt/restaurado').length>0;const off=G.lv['vgsim/lv_sim']&&!G.lv['vgsim/lv_sim'].act&&evs('vgchange',e=>e.v==='vgsim'&&!e.on).length>0;return frac(c1,c2,df,um,off)};
+ return F}
+function evaluate(){if(G){try{mdTick()}catch{}}const F=checkFns();for(const c of CH){let v=0;if(c.part===4)v=num(S.ans['s'+c.id])/0.5||0;else if(F[c.id]){try{v=F[c.id]()||0}catch(e){v=0}}S.done[c.id]=Math.max(S.done[c.id]||0,Math.min(1,v))}renderEval();save()}
+function score(){return CH.reduce((s,c)=>s+c.pts*(c.part===4?(num(S.ans['s'+c.id])/0.5||0):(S.done[c.id]||0)),0)}
+function renderEval(){const sc=score();$('#nota').textContent=(Math.round(sc*100)/100).toLocaleString('es-ES');
+ const parts=[1,2,3,4].map(p=>{const cs=CH.filter(c=>c.part===p);const max=cs.reduce((s,c)=>s+c.pts,0);const got=cs.reduce((s,c)=>s+c.pts*(c.part===4?(num(S.ans['s'+c.id])/0.5||0):(S.done[c.id]||0)),0);return`<div class="pt"><span>Parte ${p}</span><span>${(Math.round(got*100)/100).toLocaleString('es-ES')} / ${max}</span><div class="bar2"><i style="width:${got/max*100}%"></i></div></div>`}).join('');
+ $('#parts').innerHTML=parts;
+ let html='';let cur=-1;for(const c of CH){if(c.part!==cur){cur=c.part;html+=`<li class="h">${['Parte 0 · Preparación','Parte 1 · RAID','Parte 2 · Copias y LUKS','Parte 3 · Imagen LVM','Parte 4 · Preguntas'][cur]}</li>`}const v=c.part===4?(num(S.ans['s'+c.id])/0.5||0):(S.done[c.id]||0);html+=`<li><span class="dot ${v>=0.999?'f':v>0?'p':''}"></span><span>${esc(c.t)}</span><em>${c.pts?c.pts.toLocaleString('es-ES'):''}</em></li>`}
+ $('#checks').innerHTML=html;
+ const w=S.warn,ws=[];if(w.nolsblk)ws.push(`${w.nolsblk} comando(s) que borran o formatean sin <code>lsblk</code> justo antes.`);if(w.sde)ws.push('Tocaste sde fuera de la Parte 2.');if(w.prac)ws.push('Intentaste usar la máquina de las prácticas.');if(w.sys)ws.push('Intentaste formatear un disco del sistema.');
+ $('#warns').innerHTML=ws.map(x=>`<div class="warn">${x}</div>`).join('')+(S.end?`<div class="warn"><b>Entregado.</b> Nota final: ${(Math.round(sc*100)/100).toLocaleString('es-ES')} / 10 en ${Math.round((S.end-S.start)/60000)} min.</div>`:'')}
+function afterCmd(){evaluate();if(S.vm)setTermTitle()}
+function setTermTitle(){}
+function tick(){const el=$('#clock'),t2=$('#tiempo');if(!S.start){el.textContent='110:00';t2.textContent='El cronómetro empieza al importar la máquina.';return}const left=110*60000-((S.end||Date.now())-S.start);const a=Math.abs(left);const s=`${left<0?'-':''}${Math.floor(a/60000)}:${pad(Math.floor(a/1000)%60)}`;el.textContent=s;el.classList.toggle('late',left<0);t2.textContent=S.end?'Prueba entregada.':left<0?`Tiempo agotado (${s})`:`Quedan ${s} de 110 min`;
+ if(G&&Object.values(G.md).some(m=>m.until)){mdTick()}}
+setInterval(tick,1000);
+
+/* ---------- answers doc ---------- */
+$('#p4').innerHTML=[...$$('#p4list li')].map((li,i)=>`<div class="q"><p>${li.innerHTML}</p><textarea id="a-q${i+1}"></textarea><div class="row"><button class="btn" data-model="m-q${i+1}">Ver respuesta modelo</button><label>Mi nota <select id="sq${i+1}"><option value="">—</option><option value="0">0</option><option value="0.25">0,25</option><option value="0.5">0,5</option></select></label></div><div class="model" id="m-q${i+1}" hidden>${P4[i].m}</div></div>`).join('');
+$('#p4sol').innerHTML=P4.map((p,i)=>`<p><b>${i+1}.</b> ${p.m}</p>`).join('');
+$$('[data-model]').forEach(b=>b.onclick=()=>{const m=$('#'+b.dataset.model);m.hidden=!m.hidden});
+const ansIds=['a-r5','a-r10','a-tol','a-dif','a-desp','a-q1','a-q2','a-q3','a-q4','sq1','sq2','sq3','sq4'];
+function bindAns(){ansIds.forEach(id=>{const el=$('#'+id);el.value=S.ans[id]??'';el.oninput=el.onchange=()=>{S.ans[id]=el.value;evaluate()}})}
+$('#enunwin').innerHTML=$('#enuntext').innerHTML;
+
+/* ---------- copy buttons ---------- */
+$$('#solucion pre').forEach(p=>{const b=document.createElement('button');b.className='cp';b.textContent='Copiar';b.onclick=async()=>{try{await navigator.clipboard.writeText(p.innerText.replace(/^Copiar\n?/,''));b.textContent='Copiado'}catch{b.textContent='No se pudo copiar'}setTimeout(()=>b.textContent='Copiar',1500)};p.prepend(b)});
+
+/* ---------- reset / submit ---------- */
+$('#reset').onclick=()=>{$('#resetq').hidden=false};
+$('#resetn').onclick=()=>{$('#resetq').hidden=true};
+$('#resety').onclick=()=>{S=fresh();G=null;T.out.textContent='';T.hist=[];T.q.length=0;$('#resetq').hidden=true;UI={view:'det',sel:'sim',snapSel:null};bindAns();save();renderVB();setTerm();evaluate();tick()};
+$('#entregar').onclick=()=>{if(!S.start)return;S.end=S.end||Date.now();evaluate();tick()};
+
+/* ---------- persistence ---------- */
+let saveT=null;
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({S,hist:T.hist.slice(-200)}))}catch(e){}},300)}
+window.claude?.hot?.snapshot?.(()=>({S,hist:T.hist.slice(-200)}));
+function start(data){let d=data&&data.S?data:null;if(!d){try{d=JSON.parse(localStorage.getItem(KEY)||'null')}catch{d=null}}
+ S=d&&d.S?d.S:fresh();T.hist=d?.hist||[];T.hi=T.hist.length;G=S.vm?S.vm.G:null;
+ bindAns();renderVB();renderTasks();
+ if(S.vm&&S.vm.on){tw('(sesión recuperada)\n','dim');T.inp.disabled=false;T.pr.textContent=promptS()}else setTerm();
+ if(S.vm&&S.vm.on)openW('term');else openW('vbox');
+ evaluate();tick()}
+window.__sim={run:async l=>{T.q.push(l);await pump();return T.out.textContent.slice(-4000)},S:()=>S,G:()=>G,act:vbAct,boot,shutdown,evaluate,sha256};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
